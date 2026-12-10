@@ -309,7 +309,8 @@ classDiagram
         -UnitOfWork uow
         -SearchIndex index
         -SeatLabeler labeler
-        -BookingService bookings
+        -HoldReleaser holds
+        -SeatLock lock
         -Clock clock
         +create(data, total_seats) Event
         +update(event_id, data) Event
@@ -338,7 +339,6 @@ classDiagram
         +pay(user, booking_id, outcome) Booking
         +cancel(user, booking_id) Booking
         +list_mine(user) List~Booking~
-        +cancel_all_for_event(event_id) int
     }
     class HoldReleaser {
         -UnitOfWork uow
@@ -456,7 +456,8 @@ classDiagram
     EventService --> UnitOfWork
     EventService --> SearchIndex
     EventService --> Clock
-    EventService --> BookingService : delete cancels bookings
+    EventService --> SeatLock : delete releases cancelled holds
+    EventService --> HoldReleaser
     SearchService --> SearchIndex
     SearchService --> UnitOfWork
     SearchService --> Clock
@@ -606,7 +607,6 @@ sequenceDiagram
     actor A as Admin
     participant R as EventRouter
     participant E as EventService
-    participant B as BookingService
     participant DB as Postgres (UoW)
     participant L as RedisSeatLock
     participant X as ElasticsearchEventIndex
@@ -614,13 +614,12 @@ sequenceDiagram
     A->>R: DELETE /api/events/{id}
     R->>E: delete(event_id)
     E->>DB: BEGIN, get event (404 if missing)
-    E->>B: cancel_all_for_event(event_id)
-    B->>DB: list_active_for_event (pending + confirmed), FOR UPDATE
-    B->>B: booking.cancel_for_event_removal() for each
-    B->>DB: save bookings (cancelled)
+    E->>DB: list_active_for_event (pending + confirmed), FOR UPDATE
+    E->>E: booking.cancel_for_event_removal() for each
+    E->>DB: save bookings (cancelled)
     E->>DB: DELETE event (seats cascade)
     E->>DB: COMMIT
-    E->>L: release_all for the cancelled pending holds
+    E->>L: release_all for each cancelled booking's seat locks
     E->>X: remove(event_id)
     R-->>A: 204
 ```

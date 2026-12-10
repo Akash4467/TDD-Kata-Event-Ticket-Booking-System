@@ -176,6 +176,10 @@ class Booking:
             raise EventStartedError()
         self._status = BookingStatus.CANCELLED
 
+    def cancel_for_event_removal(self) -> None:
+        """The admin deleted the event: active bookings are cancelled whatever the timing."""
+        self._transition(BookingStatus.PENDING, BookingStatus.CONFIRMED, to=BookingStatus.CANCELLED)
+
     def _transition(self, *allowed_from: BookingStatus, to: BookingStatus) -> None:
         if self._status not in allowed_from:
             raise InvalidBookingStateError(f"A {self._status.value} booking cannot become {to.value}")

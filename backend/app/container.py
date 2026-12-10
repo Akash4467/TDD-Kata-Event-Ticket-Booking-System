@@ -72,6 +72,7 @@ class Container:
             labeler=self._labeler,
             index=self._search_index,
             holds=self._hold_releaser(),
+            lock=self._seat_lock,
         )
 
     def search_service(self) -> SearchService:

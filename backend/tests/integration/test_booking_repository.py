@@ -204,3 +204,43 @@ def test_mark_booked_turns_held_seats_booked(uow, user):
     assert [statuses(uow, event)[label] for label in ("A1", "A2", "A3")] == [
         SeatStatus.BOOKED, SeatStatus.BOOKED, SeatStatus.AVAILABLE,
     ]
+
+
+# --- event deletion ---------------------------------------------------------------
+
+def test_list_active_for_event_returns_pending_and_confirmed_only(uow, user):
+    event, seats = make_event(uow)
+    other, other_seats = make_event(uow, code="OTHER")
+    pending = hold(uow, user, event, seats[:1])
+    confirmed = hold(uow, user, event, seats[1:2])
+    failed = hold(uow, user, event, seats[2:3])
+    hold(uow, user, other, other_seats[:1])
+    with uow:
+        for booking, settle in ((confirmed, lambda b: b.confirm(NOW)), (failed, lambda b: b.fail())):
+            loaded = uow.bookings.get(booking.id)
+            settle(loaded)
+            uow.bookings.save(loaded)
+        uow.commit()
+
+    with uow:
+        active = uow.bookings.list_active_for_event(event.id)
+
+    assert {b.id for b in active} == {pending.id, confirmed.id}
+
+
+def test_deleting_event_removes_seats_but_bookings_keep_their_snapshot(uow, user):
+    event, seats = make_event(uow)
+    booking = hold(uow, user, event, seats[:2])
+
+    with uow:
+        uow.events.delete(event.id)
+        uow.commit()
+
+    with uow:
+        assert uow.events.get(event.id) is None
+        assert uow.seats.list_for_event(event.id) == []
+        kept = uow.bookings.get(booking.id)
+    assert kept.event_id is None
+    assert kept.event.name == "Rock Night"
+    assert [s.label for s in kept.seats] == ["A1", "A2"]
+    assert kept.seat_ids == []

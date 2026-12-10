@@ -8,8 +8,9 @@ from app.domain.event import Event, EventDetails
 from app.domain.seat import Seat, SeatLabeler
 from app.ports.clock import Clock
 from app.ports.search_index import SearchIndex
+from app.ports.seat_lock import SeatLock
 from app.ports.unit_of_work import UnitOfWork
-from app.services.hold_releaser import HoldReleaser
+from app.services.hold_releaser import HoldReleaser, release_locks_quietly
 
 
 @dataclass(frozen=True)
@@ -30,13 +31,20 @@ class EventDetail:
 
 class EventService:
     def __init__(
-        self, uow: UnitOfWork, clock: Clock, labeler: SeatLabeler, index: SearchIndex, holds: HoldReleaser
+        self,
+        uow: UnitOfWork,
+        clock: Clock,
+        labeler: SeatLabeler,
+        index: SearchIndex,
+        holds: HoldReleaser,
+        lock: SeatLock,
     ) -> None:
         self._uow = uow
         self._clock = clock
         self._labeler = labeler
         self._index = index
         self._holds = holds
+        self._lock = lock
 
     def create(self, details: EventDetails, total_seats: int) -> EventSummary:
         self._require_future(details)
@@ -63,6 +71,23 @@ class EventService:
             self._uow.commit()
         self._index.upsert(event)
         return EventSummary(event, available)
+
+    def delete(self, event_id: UUID) -> None:
+        """One transaction: cancel the event's pending and confirmed bookings, then delete the
+        event and its seats. Bookings keep their event and seat snapshots for My Bookings."""
+        with self._uow:
+            self._get_or_404(event_id, for_update=True)
+            cancelled = self._uow.bookings.list_active_for_event(event_id)
+            for booking in cancelled:
+                booking.cancel_for_event_removal()
+                self._uow.bookings.save(booking)
+            # Seat ids are read before the delete nulls them out.
+            held = [(booking.seat_ids, str(booking.id)) for booking in cancelled]
+            self._uow.events.delete(event_id)
+            self._uow.commit()
+        for seat_ids, owner in held:
+            release_locks_quietly(self._lock, seat_ids, owner)
+        self._index.remove(event_id)
 
     def list_upcoming(self) -> list[EventSummary]:
         self._holds.release_expired()

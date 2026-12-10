@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -39,6 +39,10 @@ class SqlAlchemyEventRepository(EventRepository):
         record = self._session.get(EventRecord, event.id)
         self._copy_details(event, record)
         self._flush(event.code)
+
+    def delete(self, event_id: UUID) -> None:
+        # Seats go via ON DELETE CASCADE; bookings.event_id and booking_seats.seat_id via SET NULL.
+        self._session.execute(delete(EventRecord).where(EventRecord.id == event_id))
 
     def list_all(self) -> list[Event]:
         return [self._to_domain(record) for record in self._session.scalars(select(EventRecord))]

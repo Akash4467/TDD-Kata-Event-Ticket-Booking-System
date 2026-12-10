@@ -142,3 +142,22 @@ def test_cannot_cancel_once_event_started(booking, event):
         booking.cancel(now=event.starts_at, event_starts_at=event.starts_at)
 
     assert booking.status is BookingStatus.CONFIRMED
+
+
+# --- event removed by admin -----------------------------------------------------
+
+@pytest.mark.parametrize("confirm_first", [False, True])
+def test_event_removal_cancels_pending_and_confirmed_bookings(booking, confirm_first):
+    if confirm_first:
+        booking.confirm(now=NOW)
+
+    booking.cancel_for_event_removal()
+
+    assert booking.status is BookingStatus.CANCELLED
+
+
+def test_event_removal_leaves_settled_bookings_alone(booking):
+    booking.fail()
+
+    with pytest.raises(InvalidBookingStateError):
+        booking.cancel_for_event_removal()

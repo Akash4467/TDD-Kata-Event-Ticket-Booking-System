@@ -58,3 +58,9 @@ def add_seats(
     event_id: UUID, body: AddSeatsRequest, events: EventService = Depends(get_event_service)
 ) -> EventResponse:
     return EventResponse.from_summary(events.add_seats(event_id, body.seats))
+
+
+@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=admin_only)
+def delete_event(event_id: UUID, events: EventService = Depends(get_event_service)) -> None:
+    """Cancels the event's pending and confirmed bookings, then deletes the event and its seats."""
+    events.delete(event_id)

@@ -45,6 +45,10 @@ class EventRepository(ABC):
         """Persists changed details. Raises DuplicateEventCodeError if the new code is taken."""
 
     @abstractmethod
+    def delete(self, event_id: UUID) -> None:
+        """Removes the event and its seats; bookings stay, detached, with their snapshots."""
+
+    @abstractmethod
     def list_all(self) -> list[Event]: ...
 
     @abstractmethod
@@ -102,6 +106,10 @@ class BookingRepository(ABC):
     @abstractmethod
     def save(self, booking: Booking) -> None:
         """Persists a status change."""
+
+    @abstractmethod
+    def list_active_for_event(self, event_id: UUID) -> list[Booking]:
+        """Pending and confirmed bookings for the event, locked for update."""
 
     @abstractmethod
     def list_for_user(self, user_id: UUID) -> list[Booking]:

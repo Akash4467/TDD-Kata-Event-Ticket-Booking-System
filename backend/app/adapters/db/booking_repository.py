@@ -49,6 +49,17 @@ class SqlAlchemyBookingRepository(BookingRepository):
         self._session.get(BookingRecord, booking.id).status = booking.status
         self._session.flush()
 
+    def list_active_for_event(self, event_id: UUID) -> list[Booking]:
+        query = (
+            select(BookingRecord)
+            .where(
+                BookingRecord.event_id == event_id,
+                BookingRecord.status.in_([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
+            )
+            .with_for_update()
+        )
+        return self._to_domain(list(self._session.scalars(query)))
+
     def list_for_user(self, user_id: UUID) -> list[Booking]:
         query = (
             select(BookingRecord)

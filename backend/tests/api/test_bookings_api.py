@@ -144,3 +144,29 @@ def test_cancel_requires_login(client, user_headers, event):
     booking = hold(client, user_headers, event)
 
     assert client.post(f"/api/bookings/{booking['id']}/cancel").status_code == 401
+
+
+# --- admin deletes the event ------------------------------------------------------
+
+def test_admin_delete_cancels_bookings_which_stay_in_my_bookings(client, user_headers, admin_headers, event):
+    booking = hold(client, user_headers, event)
+    pay(client, user_headers, booking)
+
+    response = client.delete(f"/api/events/{event['id']}", headers=admin_headers)
+
+    assert response.status_code == 204
+    assert client.get(f"/api/events/{event['id']}", headers=user_headers).status_code == 404
+    assert client.get("/api/events", headers=user_headers).json() == []
+    [kept] = client.get("/api/bookings/me", headers=user_headers).json()
+    assert kept["status"] == "cancelled"
+    assert kept["event_id"] is None
+    assert kept["event"]["name"] == "Rock Night"
+    assert kept["seats"] == booking["seats"]
+
+
+def test_only_admin_can_delete_event(client, user_headers, event):
+    assert client.delete(f"/api/events/{event['id']}", headers=user_headers).status_code == 403
+
+
+def test_deleting_missing_event_is_404(client, admin_headers):
+    assert client.delete(f"/api/events/{uuid4()}", headers=admin_headers).status_code == 404

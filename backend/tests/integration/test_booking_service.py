@@ -57,8 +57,15 @@ def holds(holds_for, clock):
 
 
 @pytest.fixture
-def events(uow, clock, holds):
-    return EventService(uow=uow, clock=clock, labeler=SeatLabeler(), index=FakeSearchIndex(), holds=holds)
+def index():
+    return FakeSearchIndex()
+
+
+@pytest.fixture
+def events(uow, clock, holds, index, seat_lock):
+    return EventService(
+        uow=uow, clock=clock, labeler=SeatLabeler(), index=index, holds=holds, lock=seat_lock
+    )
 
 
 @pytest.fixture
@@ -330,3 +337,31 @@ def test_list_mine_shows_abandoned_holds_as_expired(service, event, user, clock)
     clock.advance(HOLD)
 
     assert [b.status for b in service.list_mine(user)] == [BookingStatus.EXPIRED]
+
+
+# --- admin deletes the event ------------------------------------------------------
+
+def test_deleting_event_cancels_active_bookings_and_keeps_them_listed(
+    service, events, event, user, other_user, index, redis_client
+):
+    pending = service.book(user, event.id, tickets=1)
+    confirmed_booking = confirmed(service, user, event, tickets=1)
+    service.pay(other_user, service.book(other_user, event.id, tickets=1).id, token="declined")
+
+    events.delete(event.id)
+
+    mine = {b.id: b for b in service.list_mine(user)}
+    assert mine[pending.id].status is BookingStatus.CANCELLED
+    assert mine[confirmed_booking.id].status is BookingStatus.CANCELLED
+    assert mine[pending.id].event.name == "Rock Night"
+    assert [s.label for s in mine[pending.id].seats] == [s.label for s in pending.seats]
+    assert service.list_mine(other_user)[0].status is BookingStatus.FAILED
+    assert redis_client.get(f"lock:seat:{pending.seat_ids[0]}") is None
+    assert index.removed == [event.id]
+    with pytest.raises(NotFoundError):
+        events.get(event.id)
+
+
+def test_deleting_missing_event_is_not_found(events):
+    with pytest.raises(NotFoundError):
+        events.delete(uuid4())
