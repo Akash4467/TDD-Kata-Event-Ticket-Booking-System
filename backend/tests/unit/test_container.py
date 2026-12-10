@@ -9,7 +9,10 @@ from app.container import Container
 from app.domain.errors import NotFoundError
 from app.main import create_app
 
-SETTINGS = Settings(database_url="postgresql+psycopg://u:p@localhost:5432/unused")
+SETTINGS = Settings(
+    database_url="postgresql+psycopg://u:p@localhost:5432/unused",
+    jwt_secret="test-secret-that-is-at-least-32-bytes",
+)
 
 
 def test_container_wires_concrete_adapters():

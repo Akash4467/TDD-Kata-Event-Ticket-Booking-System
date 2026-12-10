@@ -18,10 +18,13 @@ Architecture follows the Ticketmaster system design breakdown, adapted to this k
 Prerequisites: Docker, [uv](https://docs.astral.sh/uv/).
 
 ```bash
-docker compose up -d          # Postgres, Redis, Elasticsearch
+docker compose up -d                     # Postgres, Redis, Elasticsearch
 cd backend
+cp .env.example .env                     # then set a real JWT_SECRET (32+ chars)
 uv sync
-uv run uvicorn app.main:app --reload
+uv run alembic upgrade head              # create tables
+uv run python -m app.cli create-admin --email admin@example.com   # prompts for a password
+uv run uvicorn --factory app.main:create_app --reload
 ```
 
 The API is at http://localhost:8000 (`GET /api/health`, docs at `/docs`).

@@ -5,6 +5,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
+from app.adapters.db import models  # noqa: F401  (registers tables on Base.metadata)
 from app.adapters.db.database import Base
 from app.config import Settings
 

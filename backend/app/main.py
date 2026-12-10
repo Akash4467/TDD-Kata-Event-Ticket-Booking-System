@@ -1,9 +1,12 @@
-"""Application factory: builds the FastAPI app, wires the container and mounts every router."""
+"""Application factory: builds the FastAPI app, wires the container and mounts every router.
+
+Run with: uvicorn --factory app.main:create_app
+"""
 
 from fastapi import FastAPI
 
 from app.api.errors import DomainErrorHandler
-from app.api.routers import health
+from app.api.routers import auth, health
 from app.config import Settings
 from app.container import Container
 
@@ -13,7 +16,5 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.state.container = container or Container(Settings())
     DomainErrorHandler().register(app)
     app.include_router(health.router)
+    app.include_router(auth.router)
     return app
-
-
-app = create_app()

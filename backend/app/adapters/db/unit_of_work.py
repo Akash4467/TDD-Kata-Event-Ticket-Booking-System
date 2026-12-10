@@ -1,10 +1,11 @@
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.adapters.db.user_repository import SqlAlchemyUserRepository
 from app.ports.unit_of_work import UnitOfWork
 
 
 class SqlAlchemyUnitOfWork(UnitOfWork):
-    """A fresh database session per `with` block. Repositories will be built on `session`."""
+    """A fresh database session per `with` block; every repository shares it."""
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
@@ -18,6 +19,7 @@ class SqlAlchemyUnitOfWork(UnitOfWork):
 
     def __enter__(self) -> "SqlAlchemyUnitOfWork":
         self._session = self._session_factory()
+        self.users = SqlAlchemyUserRepository(self._session)
         return super().__enter__()
 
     def __exit__(self, *exc_info) -> None:

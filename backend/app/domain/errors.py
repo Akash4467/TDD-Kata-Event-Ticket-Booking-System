@@ -36,3 +36,8 @@ class NotFoundError(DomainError):
 
 class ConflictError(DomainError):
     """The request clashes with current state (duplicate, seat taken, already cancelled)."""
+
+
+class DuplicateEmailError(ConflictError):
+    def __init__(self) -> None:
+        super().__init__("Email is already registered")

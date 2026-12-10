@@ -1,18 +1,39 @@
-"""Shared fixtures. Integration tests run against a real Postgres test database
-(started by docker-compose), created automatically if it does not exist."""
+"""Shared fixtures. Integration and API tests run against a real Postgres test database
+(started by docker-compose), created and migrated automatically."""
 
 import os
+from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from app.adapters.db.database import Database
+from app.adapters.db.database import Base, Database
+from app.adapters.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.config import Settings
+from app.container import Container
+from app.main import create_app
+from fastapi.testclient import TestClient
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
     "postgresql+psycopg://tickets:tickets@localhost:5432/tickets_test",
 )
+TEST_JWT_SECRET = "test-secret-that-is-at-least-32-bytes"
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+
+# Settings() reads these, so anything built from the environment points at the test setup.
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ.setdefault("JWT_SECRET", TEST_JWT_SECRET)
+os.environ.setdefault("BCRYPT_ROUNDS", "4")
+
+
+def alembic_config(url: str) -> Config:
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    return config
 
 
 def _ensure_database_exists(url: str) -> None:
@@ -33,6 +54,7 @@ def _ensure_database_exists(url: str) -> None:
 @pytest.fixture(scope="session")
 def test_database_url() -> str:
     _ensure_database_exists(TEST_DATABASE_URL)
+    command.upgrade(alembic_config(TEST_DATABASE_URL), "head")
     return TEST_DATABASE_URL
 
 
@@ -41,3 +63,31 @@ def database(test_database_url):
     db = Database(test_database_url)
     yield db
     db.dispose()
+
+
+@pytest.fixture
+def clean_database(database):
+    """Empties every application table after the test."""
+    yield database
+    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    if tables:
+        with database.engine.begin() as conn:
+            conn.execute(text(f"TRUNCATE {tables} CASCADE"))
+
+
+@pytest.fixture
+def uow(clean_database):
+    return SqlAlchemyUnitOfWork(clean_database.session_factory)
+
+
+@pytest.fixture
+def container(clean_database):
+    container = Container(Settings())
+    yield container
+    container.close()
+
+
+@pytest.fixture
+def client(container):
+    with TestClient(create_app(container)) as test_client:
+        yield test_client

@@ -149,6 +149,8 @@ flowchart TB
 
 Services depend only on the abstract ports (dependency inversion). Concrete adapters are wired in one composition root (`container.py`), so unit tests can swap in fakes.
 
+Repositories are reached through the Unit of Work (`with uow: uow.users.add(...); uow.commit()`), so every repository in one use case shares the same database transaction. Services therefore hold a `UnitOfWork` rather than individual repositories.
+
 ### 2.2 Domain model (UML class diagram)
 
 ```mermaid
@@ -293,18 +295,17 @@ classDiagram
     direction TB
 
     class AuthService {
-        -UserRepository users
+        -UnitOfWork uow
         -PasswordHasher hasher
         -TokenService tokens
         +register(email, password) User
+        +create_admin(email, password) User
         +login(email, password) str
-        +current_user(token) User
+        +authenticate(token) User
     }
 
     class EventService {
         -UnitOfWork uow
-        -EventRepository events
-        -SeatRepository seats
         -SearchIndex index
         -SeatLabeler labeler
         -BookingService bookings
@@ -319,15 +320,12 @@ classDiagram
 
     class SearchService {
         -SearchIndex index
-        -SeatRepository seats
+        -UnitOfWork uow
         +search(criteria) List~EventView~
     }
 
     class BookingService {
         -UnitOfWork uow
-        -EventRepository events
-        -SeatRepository seats
-        -BookingRepository bookings
         -SeatLock lock
         -PaymentGateway payments
         -Clock clock
@@ -376,7 +374,11 @@ classDiagram
     }
     class UnitOfWork {
         <<interface>>
-        +begin() UnitOfWork
+        +UserRepository users
+        +EventRepository events
+        +SeatRepository seats
+        +BookingRepository bookings
+        +enter() UnitOfWork
         +commit() void
         +rollback() void
     }
@@ -433,21 +435,20 @@ classDiagram
         -timedelta ttl
     }
 
-    AuthService --> UserRepository
+    AuthService --> UnitOfWork
+    UnitOfWork --> UserRepository
+    UnitOfWork --> EventRepository
+    UnitOfWork --> SeatRepository
+    UnitOfWork --> BookingRepository
     AuthService --> PasswordHasher
     AuthService --> TokenService
     EventService --> UnitOfWork
-    EventService --> EventRepository
-    EventService --> SeatRepository
     EventService --> SearchIndex
     EventService --> Clock
     EventService --> BookingService : delete cancels bookings
     SearchService --> SearchIndex
-    SearchService --> SeatRepository
+    SearchService --> UnitOfWork
     BookingService --> UnitOfWork
-    BookingService --> EventRepository
-    BookingService --> SeatRepository
-    BookingService --> BookingRepository
     BookingService --> SeatLock
     BookingService --> PaymentGateway
     BookingService --> Clock
