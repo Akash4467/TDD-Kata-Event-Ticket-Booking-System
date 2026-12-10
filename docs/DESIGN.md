@@ -313,15 +313,15 @@ classDiagram
         +create(data, total_seats) Event
         +update(event_id, data) Event
         +delete(event_id) void
-        +list_upcoming() List~EventView~
-        +get_with_seats(event_id) EventDetail
+        +list_upcoming() List~EventSummary~
+        +get(event_id) EventDetail
         +add_seats(event_id, count) Event
     }
 
     class SearchService {
         -SearchIndex index
         -UnitOfWork uow
-        +search(criteria) List~EventView~
+        +search(criteria) List~EventSummary~
     }
 
     class BookingService {
@@ -347,7 +347,8 @@ classDiagram
     class EventRepository {
         <<interface>>
         +add(event) void
-        +get(event_id) Event
+        +get(event_id, for_update) Event
+        +save(event) void
         +get_by_code(code) Event
         +list_upcoming(now) List~Event~
         +delete(event_id) void

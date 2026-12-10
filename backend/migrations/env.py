@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, pool
 
 from app.adapters.db import models  # noqa: F401  (registers tables on Base.metadata)
 from app.adapters.db.database import Base
-from app.config import Settings
+from app.config import DatabaseSettings
 
 config = context.config
 
@@ -18,7 +18,7 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    return config.get_main_option("sqlalchemy.url") or Settings().database_url
+    return config.get_main_option("sqlalchemy.url") or DatabaseSettings().database_url
 
 
 def run_migrations_offline() -> None:

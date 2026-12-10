@@ -41,3 +41,8 @@ class ConflictError(DomainError):
 class DuplicateEmailError(ConflictError):
     def __init__(self) -> None:
         super().__init__("Email is already registered")
+
+
+class DuplicateEventCodeError(ConflictError):
+    def __init__(self, code: str) -> None:
+        super().__init__(f"Event code '{code}' already exists")

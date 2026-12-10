@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from app.ports.repositories import UserRepository
+from app.ports.repositories import EventRepository, SeatRepository, UserRepository
 
 
 class UnitOfWork(ABC):
@@ -15,6 +15,8 @@ class UnitOfWork(ABC):
     """
 
     users: UserRepository
+    events: EventRepository
+    seats: SeatRepository
 
     def __enter__(self) -> "UnitOfWork":
         return self

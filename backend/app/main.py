@@ -6,7 +6,7 @@ Run with: uvicorn --factory app.main:create_app
 from fastapi import FastAPI
 
 from app.api.errors import DomainErrorHandler
-from app.api.routers import auth, health
+from app.api.routers import auth, events, health
 from app.config import Settings
 from app.container import Container
 
@@ -17,4 +17,5 @@ def create_app(container: Container | None = None) -> FastAPI:
     DomainErrorHandler().register(app)
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(events.router)
     return app

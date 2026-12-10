@@ -7,6 +7,7 @@ from app.container import Container
 from app.domain.errors import AuthenticationError, ForbiddenError
 from app.domain.user import User
 from app.services.auth_service import AuthService
+from app.services.event_service import EventService
 
 _bearer = HTTPBearer(auto_error=False)  # we raise our own 401 so the body format stays consistent
 
@@ -17,6 +18,10 @@ def get_container(request: Request) -> Container:
 
 def get_auth_service(container: Container = Depends(get_container)) -> AuthService:
     return container.auth_service()
+
+
+def get_event_service(container: Container = Depends(get_container)) -> EventService:
+    return container.event_service()
 
 
 def get_current_user(

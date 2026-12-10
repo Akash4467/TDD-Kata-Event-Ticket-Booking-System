@@ -1,5 +1,7 @@
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.adapters.db.event_repository import SqlAlchemyEventRepository
+from app.adapters.db.seat_repository import SqlAlchemySeatRepository
 from app.adapters.db.user_repository import SqlAlchemyUserRepository
 from app.ports.unit_of_work import UnitOfWork
 
@@ -20,6 +22,8 @@ class SqlAlchemyUnitOfWork(UnitOfWork):
     def __enter__(self) -> "SqlAlchemyUnitOfWork":
         self._session = self._session_factory()
         self.users = SqlAlchemyUserRepository(self._session)
+        self.events = SqlAlchemyEventRepository(self._session)
+        self.seats = SqlAlchemySeatRepository(self._session)
         return super().__enter__()
 
     def __exit__(self, *exc_info) -> None:

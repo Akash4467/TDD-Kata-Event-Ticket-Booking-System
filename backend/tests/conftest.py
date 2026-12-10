@@ -91,3 +91,20 @@ def container(clean_database):
 def client(container):
     with TestClient(create_app(container)) as test_client:
         yield test_client
+
+
+def _bearer(container, email: str) -> dict[str, str]:
+    token = container.auth_service().login(email, "s3cret-pass")
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def user_headers(container):
+    container.auth_service().register("user@example.com", "s3cret-pass")
+    return _bearer(container, "user@example.com")
+
+
+@pytest.fixture
+def admin_headers(container):
+    container.auth_service().create_admin("admin@example.com", "s3cret-pass")
+    return _bearer(container, "admin@example.com")
