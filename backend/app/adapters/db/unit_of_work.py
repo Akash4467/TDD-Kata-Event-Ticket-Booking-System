@@ -1,0 +1,34 @@
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.ports.unit_of_work import UnitOfWork
+
+
+class SqlAlchemyUnitOfWork(UnitOfWork):
+    """A fresh database session per `with` block. Repositories will be built on `session`."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+        self._session: Session | None = None
+
+    @property
+    def session(self) -> Session:
+        if self._session is None:
+            raise RuntimeError("Unit of work used outside a `with` block")
+        return self._session
+
+    def __enter__(self) -> "SqlAlchemyUnitOfWork":
+        self._session = self._session_factory()
+        return super().__enter__()
+
+    def __exit__(self, *exc_info) -> None:
+        try:
+            super().__exit__(*exc_info)
+        finally:
+            self.session.close()
+            self._session = None
+
+    def commit(self) -> None:
+        self.session.commit()
+
+    def rollback(self) -> None:
+        self.session.rollback()
