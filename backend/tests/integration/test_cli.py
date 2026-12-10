@@ -61,3 +61,24 @@ def test_reindex_rebuilds_search_from_postgres(container, capsys):
     assert "Indexed 2 events" in capsys.readouterr().out
     found = container.search_service().search(SearchCriteria(query="rock"))
     assert sorted(summary.event.code for summary in found) == ["ONE", "TWO"]
+
+
+def test_seed_demo_creates_upcoming_events_with_seats_and_search(container, capsys):
+    assert main(["seed-demo"]) == 0
+
+    upcoming = container.event_service().list_upcoming()
+    assert len(upcoming) >= 4
+    assert {summary.event.category for summary in upcoming} == set(Category)
+    assert all(summary.seats_available > 0 for summary in upcoming)
+    assert container.search_service().search(SearchCriteria())  # indexed too
+    assert f"Created {len(upcoming)} demo events" in capsys.readouterr().out
+
+
+def test_seed_demo_twice_does_not_duplicate(container, capsys):
+    main(["seed-demo"])
+    count = len(container.event_service().list_upcoming())
+
+    assert main(["seed-demo"]) == 0
+
+    assert len(container.event_service().list_upcoming()) == count
+    assert f"Created 0 demo events ({count} already existed)" in capsys.readouterr().out

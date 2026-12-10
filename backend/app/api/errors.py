@@ -1,6 +1,7 @@
-"""Translates domain errors into HTTP responses: { "detail": "<message>" }."""
+"""Translates errors into HTTP responses with one shape everywhere: { "detail": "<message>" }."""
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.domain.errors import (
@@ -41,3 +42,23 @@ class DomainErrorHandler:
             content={"detail": error.message},
             headers=headers,
         )
+
+
+class RequestValidationHandler:
+    """FastAPI's own 422s (wrong types, missing fields) as one readable string, e.g.
+    "tickets: Input should be a valid integer", instead of a list of error objects."""
+
+    _LOCATIONS = {"body", "query", "path", "header", "cookie"}
+
+    def register(self, app: FastAPI) -> None:
+        app.add_exception_handler(RequestValidationError, self._handle)
+
+    async def _handle(self, _request: Request, error: RequestValidationError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": self.message_for(error)})
+
+    def message_for(self, error: RequestValidationError) -> str:
+        return "; ".join(self._describe(item) for item in error.errors())
+
+    def _describe(self, item: dict) -> str:
+        field = ".".join(str(part) for part in item["loc"] if part not in self._LOCATIONS)
+        return f"{field}: {item['msg']}" if field else item["msg"]

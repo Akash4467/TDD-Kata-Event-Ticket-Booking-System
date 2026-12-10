@@ -365,3 +365,11 @@ def test_deleting_event_cancels_active_bookings_and_keeps_them_listed(
 def test_deleting_missing_event_is_not_found(events):
     with pytest.raises(NotFoundError):
         events.delete(uuid4())
+
+
+def test_paying_a_hold_cancelled_by_event_deletion_is_rejected(service, events, event, user):
+    held = service.book(user, event.id, tickets=1)
+    events.delete(event.id)
+
+    with pytest.raises(InvalidBookingStateError, match="cancelled booking cannot be paid"):
+        service.pay(user, held.id, token="success")

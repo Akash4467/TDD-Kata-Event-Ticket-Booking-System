@@ -3,11 +3,13 @@
 from datetime import datetime, timedelta
 from uuid import UUID
 
+from app.domain.errors import UnavailableError
 from app.domain.event import Event
 from app.domain.user import User
 from app.ports.clock import Clock
 from app.ports.repositories import UserRepository
 from app.ports.search_index import SearchCriteria, SearchIndex
+from app.ports.seat_lock import SeatLock
 from app.ports.security import PasswordHasher
 from app.ports.unit_of_work import UnitOfWork
 
@@ -80,3 +82,23 @@ class FakeSearchIndex(SearchIndex):
     def rebuild(self, events) -> int:
         self.upserted = list(events)
         return len(self.upserted)
+
+
+class GrantAllSeatLock(SeatLock):
+    """A lock store that lost its keys: every lock succeeds, so only Postgres can stop double booking."""
+
+    def acquire_all(self, seat_ids, owner, ttl) -> bool:
+        return True
+
+    def release_all(self, seat_ids, owner) -> None:
+        pass
+
+
+class DownSeatLock(SeatLock):
+    """A lock store that can't be reached."""
+
+    def acquire_all(self, seat_ids, owner, ttl) -> bool:
+        raise UnavailableError("lock store down")
+
+    def release_all(self, seat_ids, owner) -> None:
+        raise UnavailableError("lock store down")

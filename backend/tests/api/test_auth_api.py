@@ -127,3 +127,10 @@ def test_admin_guard_allows_admin(client, container):
 
     assert response.status_code == 200
     assert response.json() == {"email": "root@example.com"}
+
+
+def test_invalid_email_error_is_a_single_readable_message(client):
+    response = client.post("/api/auth/register", json={"email": "not-an-email", "password": "s3cret-pass"})
+
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith("email: ")

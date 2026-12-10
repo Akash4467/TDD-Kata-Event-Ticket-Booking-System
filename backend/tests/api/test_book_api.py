@@ -78,8 +78,11 @@ def test_invalid_ticket_count_is_422_with_clear_message(client, user_headers, ev
 
 
 @pytest.mark.parametrize("tickets", [1.5, "two", None])
-def test_non_integer_ticket_count_is_422(client, user_headers, event, tickets):
-    assert book(client, user_headers, event, tickets=tickets).status_code == 422
+def test_non_integer_ticket_count_is_422_with_readable_message(client, user_headers, event, tickets):
+    response = book(client, user_headers, event, tickets=tickets)
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "tickets: Input should be a valid integer"}
 
 
 def test_seat_ids_must_match_ticket_count(client, user_headers, event):
@@ -104,3 +107,10 @@ def test_missing_event_is_404(client, user_headers):
     response = client.post(f"/api/events/{uuid4()}/book", json={"tickets": 1}, headers=user_headers)
 
     assert response.status_code == 404
+
+
+def test_missing_body_field_names_the_field(client, user_headers, event):
+    response = client.post(f"/api/events/{event['id']}/book", json={}, headers=user_headers)
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "tickets: Field required"}

@@ -9,6 +9,9 @@ import pytest
 from app.domain.errors import SeatUnavailableError
 from app.domain.event import Category, EventDetails
 from app.domain.seat import SeatStatus
+from app.services.booking_service import BookingService
+from app.services.hold_releaser import HoldReleaser
+from tests.fakes import GrantAllSeatLock
 
 USERS = 10
 
@@ -28,12 +31,13 @@ def users(container):
     return [auth.register(f"fan{i}@example.com", "s3cret-pass") for i in range(USERS)]
 
 
-def race(container, users, **booking):
+def race(container, users, make_service=None, **booking):
     """Every user tries to book at once; returns (successful bookings, number of seat conflicts)."""
+    make_service = make_service or container.booking_service
 
     def attempt(user):
         try:
-            return container.booking_service().book(user, **booking)
+            return make_service().book(user, **booking)
         except SeatUnavailableError:
             return None
 
@@ -61,3 +65,23 @@ def test_auto_picked_seats_are_never_double_booked(container, event, users):
     assert 1 <= len(successes) <= 5
     assert len(held_labels) == len(set(held_labels))  # no seat in two bookings
     assert sum(seat.status is SeatStatus.PENDING for seat in seats) == len(successes)
+
+
+def test_postgres_guard_stops_double_booking_even_if_redis_lost_the_lock(container, event, users):
+    lock = GrantAllSeatLock()
+
+    def without_redis():
+        uow = container.new_unit_of_work
+        return BookingService(
+            uow=uow(), lock=lock, holds=HoldReleaser(uow(), lock, container.clock), clock=container.clock,
+            hold_ttl=timedelta(minutes=5), payments=None,
+        )
+
+    seat_id = container.event_service().get(event.id).seats[0].id
+
+    successes, conflicts = race(
+        container, users, make_service=without_redis, event_id=event.id, tickets=1, seat_ids=[seat_id]
+    )
+
+    assert len(successes) == 1
+    assert conflicts == USERS - 1

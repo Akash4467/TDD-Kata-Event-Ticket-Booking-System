@@ -2,13 +2,17 @@
 
     uv run python -m app.cli create-admin --email root@example.com [--password ...]
     uv run python -m app.cli reindex
+    uv run python -m app.cli seed-demo
 
 Without --password the password is prompted for, so it stays out of shell history.
 `reindex` rebuilds the Elasticsearch index from Postgres (e.g. after the index was lost).
+`seed-demo` adds sample upcoming events; safe to run again (existing codes are skipped).
 """
 
 import argparse
 import sys
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from getpass import getpass
 
 import pydantic
@@ -16,7 +20,18 @@ import pydantic
 from app.api.schemas.auth import Credentials
 from app.config import Settings
 from app.container import Container
-from app.domain.errors import DomainError
+from app.domain.errors import DomainError, DuplicateEventCodeError
+from app.domain.event import Category, EventDetails
+
+# (code, name, venue, category, days from now, price, seats)
+_DEMO_EVENTS = (
+    ("ROCK-NIGHT", "Rock Night Live", "City Arena", Category.CONCERT, 7, "1499.00", 60),
+    ("JAZZ-EVE", "Evening Jazz Session", "Riverside Lounge", Category.CONCERT, 21, "899.00", 30),
+    ("DEVCONF", "Developers Conference", "City Convention Centre", Category.CONFERENCE, 30, "2500.00", 100),
+    ("CRICKET-FINAL", "City Cricket Final", "Harbour Stadium", Category.SPORTS, 14, "3200.00", 120),
+    ("HAMLET", "Hamlet", "Old Town Theatre", Category.THEATRE, 10, "650.00", 40),
+    ("COMEDY-UP", "Stand-up Comedy Night", "The Laugh Club", Category.THEATRE, 5, "499.00", 25),
+)
 
 
 def _create_admin(args: argparse.Namespace) -> int:
@@ -52,6 +67,29 @@ def _reindex(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _seed_demo(_args: argparse.Namespace) -> int:
+    container = Container(Settings())
+    created = 0
+    # A fixed evening time, so the demo events look like real listings.
+    today = datetime.now(UTC).replace(hour=18, minute=30, second=0, microsecond=0)
+    try:
+        events = container.event_service()
+        for code, name, venue, category, days, price, seats in _DEMO_EVENTS:
+            details = EventDetails(
+                code=code, name=name, venue=venue, category=category,
+                starts_at=today + timedelta(days=days), ticket_price=Decimal(price),
+            )
+            try:
+                events.create(details, total_seats=seats)
+                created += 1
+            except DuplicateEventCodeError:
+                pass
+    finally:
+        container.close()
+    print(f"Created {created} demo events ({len(_DEMO_EVENTS) - created} already existed)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -63,6 +101,9 @@ def main(argv: list[str] | None = None) -> int:
 
     reindex = commands.add_parser("reindex", help="rebuild the search index from the database")
     reindex.set_defaults(handler=_reindex)
+
+    seed_demo = commands.add_parser("seed-demo", help="add sample upcoming events")
+    seed_demo.set_defaults(handler=_seed_demo)
 
     args = parser.parse_args(argv)
     return args.handler(args)

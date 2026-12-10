@@ -105,6 +105,7 @@ def test_unreachable_index_fails_search_but_not_writes():
     index = ElasticsearchEventIndex(client, "events_test", refresh_on_write=True)
 
     index.upsert(make_event("ROCK"))  # logged, not raised
+    index.remove(make_event("ROCK").id)
 
     with pytest.raises(UnavailableError):
         index.search(SearchCriteria(), now=NOW)

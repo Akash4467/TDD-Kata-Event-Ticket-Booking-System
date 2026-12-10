@@ -111,6 +111,8 @@ No AWS keys are stored in GitHub. The OIDC role, ECR repository and IAM permissi
 |---|---|---|---|
 | POST | `/api/auth/register` | public | Create a user (role `user`) |
 | POST | `/api/auth/login` | public | Returns a JWT |
+| GET | `/api/auth/me` | user | The logged-in user |
+| GET | `/api/health` | public | Liveness check |
 | GET | `/api/events` | user | Upcoming events (from Postgres), with `seats_available` |
 | GET | `/api/events/search` | user | `q`, `category`, `date_from`, `date_to`, `price_min`, `price_max` (Elasticsearch) |
 | GET | `/api/events/{id}` | user | Event detail with the seat map |
@@ -123,16 +125,19 @@ No AWS keys are stored in GitHub. The OIDC role, ECR repository and IAM permissi
 | GET | `/api/bookings/me` | user | The user's own bookings |
 | POST | `/api/bookings/{id}/cancel` | owner | Cancel a `confirmed` booking |
 
-**Error mapping** (body `{ "detail": "<clear message>" }`)
+Success codes: `201` for register, create event and book; `204` for delete event; `200` otherwise.
+
+**Error mapping** (body `{ "detail": "<clear message>" }`, including FastAPI's own request
+validation, e.g. `"tickets: Input should be a valid integer"`)
 
 | Domain error | HTTP |
 |---|---|
-| `ValidationError` (bad ticket count, seat_ids length ≠ tickets) | 422 |
+| `ValidationError` (bad ticket count, seat_ids length ≠ tickets), wrong types or missing fields | 422 |
 | `AuthenticationError` (bad credentials, bad or missing token) | 401 |
 | `ForbiddenError` (not admin, not booking owner) | 403 |
 | `NotFoundError` | 404 |
 | `ConflictError` (duplicate code or email, seat taken, already cancelled, event started, hold expired) | 409 |
-| `UnavailableError` (search index unreachable) | 503 |
+| `UnavailableError` (search index or Redis unreachable) | 503 |
 
 ---
 

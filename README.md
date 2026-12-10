@@ -24,6 +24,7 @@ cp .env.example .env                     # then set a real JWT_SECRET (32+ chars
 uv sync
 uv run alembic upgrade head              # create tables
 uv run python -m app.cli create-admin --email admin@example.com   # prompts for a password
+uv run python -m app.cli seed-demo       # optional: sample upcoming events (safe to rerun)
 uv run uvicorn --factory app.main:create_app --reload
 ```
 
@@ -38,14 +39,26 @@ uv run python -m app.cli reindex
 
 ## Running tests
 
+The tests run against the real services from `docker compose up -d`. They use their own
+`tickets_test` database (created and migrated automatically), the `events_test` search index and
+Redis database 15, so your dev data is never touched.
+
 ```bash
 cd backend
-uv run pytest
+uv run pytest                                              # whole suite
+uv run pytest --cov=app --cov-report=term-missing          # with coverage
 ```
 
 ## Test report
 
-_Coming._
+Backend: **282 tests, all passing, 99% line coverage** (`uv run pytest --cov=app`).
+
+| Layer | What is tested |
+|---|---|
+| `tests/unit` | Domain rules (ticket count, booking states, seat labels, event details), JWT, bcrypt, auth service, error mapping, demo payment |
+| `tests/integration` | Repositories, migrations, Redis seat locks, Elasticsearch index, services with real Postgres/Redis/ES, CLI |
+| `tests/api` | Every endpoint end to end: auth, events, search, book, pay, cancel, My Bookings, admin delete |
+| Concurrency | 10 threads booking the same seat: exactly one wins, with and without the Redis lock |
 
 ## Screenshots
 

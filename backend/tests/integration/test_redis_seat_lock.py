@@ -73,3 +73,6 @@ def test_unreachable_redis_raises_unavailable():
 
     with pytest.raises(UnavailableError):
         lock.acquire_all([uuid4()], owner="booking-1", ttl=HOLD)
+    with pytest.raises(UnavailableError):
+        lock.release_all([uuid4()], owner="booking-1")
+    lock.release_all([], owner="booking-1")  # nothing to release: no call to Redis at all
