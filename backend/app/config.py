@@ -20,3 +20,5 @@ class Settings(DatabaseSettings):
     elasticsearch_url: str = "http://127.0.0.1:9200"
     elasticsearch_index: str = "events"
     elasticsearch_refresh_on_write: bool = False
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    hold_ttl_seconds: int = 300  # 5-minute seat hold

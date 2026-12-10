@@ -7,6 +7,7 @@ from app.container import Container
 from app.domain.errors import AuthenticationError, ForbiddenError
 from app.domain.user import User
 from app.services.auth_service import AuthService
+from app.services.booking_service import BookingService
 from app.services.event_service import EventService
 from app.services.search_service import SearchService
 
@@ -27,6 +28,10 @@ def get_event_service(container: Container = Depends(get_container)) -> EventSer
 
 def get_search_service(container: Container = Depends(get_container)) -> SearchService:
     return container.search_service()
+
+
+def get_booking_service(container: Container = Depends(get_container)) -> BookingService:
+    return container.booking_service()
 
 
 def get_current_user(

@@ -331,14 +331,20 @@ classDiagram
         -UnitOfWork uow
         -SeatLock lock
         -PaymentGateway payments
+        -HoldReleaser holds
         -Clock clock
         -timedelta hold_ttl
         +book(user, event_id, tickets, seat_ids) Booking
         +pay(user, booking_id, outcome) Booking
         +cancel(user, booking_id) Booking
         +list_mine(user) List~Booking~
-        +expire_stale_holds(event_id) int
         +cancel_all_for_event(event_id) int
+    }
+    class HoldReleaser {
+        -UnitOfWork uow
+        -SeatLock lock
+        -Clock clock
+        +release_expired(event_ids) int
     }
 
     class UserRepository {
@@ -362,17 +368,18 @@ classDiagram
         +list_for_event(event_id) List~Seat~
         +pick_available(event_id, count) List~Seat~
         +mark_pending(seat_ids, booking_id) int
+        +get_many(seat_ids) List~Seat~
         +mark_booked(seat_ids) void
-        +release(seat_ids) void
+        +release(seat_ids, booking_id) void
         +count_available(event_ids) Dict
         +last_position(event_id) Tuple
     }
     class BookingRepository {
         <<interface>>
         +add(booking) void
-        +get_for_update(booking_id) Booking
+        +get(booking_id, for_update) Booking
         +list_for_user(user_id) List~Booking~
-        +list_stale_pending(event_id, now) List~Booking~
+        +list_expired_holds(now, event_ids) List~Booking~
         +list_active_for_event(event_id) List~Booking~
         +save(booking) void
     }
@@ -714,6 +721,7 @@ erDiagram
         uuid booking_id PK, FK "ON DELETE CASCADE"
         varchar seat_label PK "snapshot, e.g. B7"
         uuid seat_id FK "nullable, ON DELETE SET NULL"
+        int position "booking order"
     }
 ```
 

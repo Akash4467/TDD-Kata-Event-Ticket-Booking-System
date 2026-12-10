@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import SeatRecord
@@ -33,10 +33,7 @@ class SqlAlchemySeatRepository(SeatRepository):
         records = self._session.scalars(
             select(SeatRecord).where(SeatRecord.event_id == event_id).order_by(*_SEAT_MAP_ORDER)
         )
-        return [
-            Seat(record.id, record.event_id, record.row_label, record.seat_number, record.status)
-            for record in records
-        ]
+        return [self._to_domain(record) for record in records]
 
     def count_available(self, event_ids: Iterable[UUID]) -> dict[UUID, int]:
         ids = list(event_ids)
@@ -57,3 +54,37 @@ class SqlAlchemySeatRepository(SeatRepository):
             .limit(1)
         ).first()
         return (row.row_label, row.seat_number) if row else None
+
+    def get_many(self, seat_ids: Iterable[UUID]) -> list[Seat]:
+        records = self._session.scalars(select(SeatRecord).where(SeatRecord.id.in_(list(seat_ids))))
+        return [self._to_domain(record) for record in records]
+
+    def pick_available(self, event_id: UUID, count: int) -> list[Seat]:
+        records = self._session.scalars(
+            select(SeatRecord)
+            .where(SeatRecord.event_id == event_id, SeatRecord.status == SeatStatus.AVAILABLE)
+            .order_by(*_SEAT_MAP_ORDER)
+            .limit(count)
+        )
+        return [self._to_domain(record) for record in records]
+
+    def mark_pending(self, seat_ids: Iterable[UUID], booking_id: UUID) -> int:
+        # The `status = available` condition makes this a compare-and-set: Postgres locks each row
+        # it updates, so of two concurrent bookings only one can flip a given seat.
+        result = self._session.execute(
+            update(SeatRecord)
+            .where(SeatRecord.id.in_(list(seat_ids)), SeatRecord.status == SeatStatus.AVAILABLE)
+            .values(status=SeatStatus.PENDING, booking_id=booking_id)
+        )
+        return result.rowcount
+
+    def release(self, seat_ids: Iterable[UUID], booking_id: UUID) -> None:
+        self._session.execute(
+            update(SeatRecord)
+            .where(SeatRecord.id.in_(list(seat_ids)), SeatRecord.booking_id == booking_id)
+            .values(status=SeatStatus.AVAILABLE, booking_id=None)
+        )
+
+    @staticmethod
+    def _to_domain(record: SeatRecord) -> Seat:
+        return Seat(record.id, record.event_id, record.row_label, record.seat_number, record.status)

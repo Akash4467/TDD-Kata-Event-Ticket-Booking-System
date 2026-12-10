@@ -12,11 +12,14 @@ from sqlalchemy.engine import make_url
 
 from app.adapters.db.database import Base, Database
 from app.adapters.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.adapters.redis.seat_lock import RedisSeatLock
 from app.adapters.search.elasticsearch_index import ElasticsearchEventIndex
 from elasticsearch import Elasticsearch
+from redis import Redis
 from app.config import Settings
 from app.container import Container
 from app.main import create_app
+from app.services.hold_releaser import HoldReleaser
 from fastapi.testclient import TestClient
 
 TEST_DATABASE_URL = os.environ.get(
@@ -28,12 +31,14 @@ ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 TEST_ELASTICSEARCH_URL = os.environ.get("TEST_ELASTICSEARCH_URL", "http://127.0.0.1:9200")
 TEST_SEARCH_INDEX = "events_test"
+TEST_REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://127.0.0.1:6379/15")  # db 15 = tests only
 
 # Settings() reads these, so anything built from the environment points at the test setup.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["ELASTICSEARCH_URL"] = TEST_ELASTICSEARCH_URL
 os.environ["ELASTICSEARCH_INDEX"] = TEST_SEARCH_INDEX
 os.environ["ELASTICSEARCH_REFRESH_ON_WRITE"] = "true"  # searches see writes immediately
+os.environ["REDIS_URL"] = TEST_REDIS_URL
 os.environ.setdefault("JWT_SECRET", TEST_JWT_SECRET)
 os.environ.setdefault("BCRYPT_ROUNDS", "4")
 
@@ -106,7 +111,29 @@ def search_index(clean_search):
 
 
 @pytest.fixture
-def container(clean_database, clean_search):
+def redis_client():
+    """Test Redis database, emptied after the test."""
+    client = Redis.from_url(TEST_REDIS_URL, decode_responses=True)
+    yield client
+    client.flushdb()
+    client.close()
+
+
+@pytest.fixture
+def seat_lock(redis_client):
+    return RedisSeatLock(redis_client)
+
+
+@pytest.fixture
+def holds_for(clean_database, seat_lock):
+    """Builds a HoldReleaser on the test database and Redis, using the given clock."""
+    return lambda clock: HoldReleaser(
+        uow=SqlAlchemyUnitOfWork(clean_database.session_factory), lock=seat_lock, clock=clock
+    )
+
+
+@pytest.fixture
+def container(clean_database, clean_search, redis_client):
     container = Container(Settings())
     yield container
     container.close()

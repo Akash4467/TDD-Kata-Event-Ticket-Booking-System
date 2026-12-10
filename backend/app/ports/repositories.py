@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from uuid import UUID
 
+from app.domain.booking import Booking
 from app.domain.event import Event
 from app.domain.seat import Position, Seat
 from app.domain.user import User
@@ -66,3 +67,39 @@ class SeatRepository(ABC):
     @abstractmethod
     def last_position(self, event_id: UUID) -> Position | None:
         """Position of the last seat in seat-map order, or None if the event has no seats."""
+
+    @abstractmethod
+    def get_many(self, seat_ids: Iterable[UUID]) -> list[Seat]:
+        """The seats that exist among `seat_ids` (any order)."""
+
+    @abstractmethod
+    def pick_available(self, event_id: UUID, count: int) -> list[Seat]:
+        """Up to `count` available seats, first in seat-map order."""
+
+    @abstractmethod
+    def mark_pending(self, seat_ids: Iterable[UUID], booking_id: UUID) -> int:
+        """Hold seats for a booking, but only those still available. Returns how many were taken;
+        less than requested means someone else got a seat first (the double-booking guard)."""
+
+    @abstractmethod
+    def release(self, seat_ids: Iterable[UUID], booking_id: UUID) -> None:
+        """Make seats held by this booking available again. Seats now held by another booking
+        are left alone."""
+
+
+class BookingRepository(ABC):
+    @abstractmethod
+    def add(self, booking: Booking) -> None: ...
+
+    @abstractmethod
+    def get(self, booking_id: UUID, for_update: bool = False) -> Booking | None:
+        """for_update locks the booking row until the transaction ends."""
+
+    @abstractmethod
+    def save(self, booking: Booking) -> None:
+        """Persists a status change."""
+
+    @abstractmethod
+    def list_expired_holds(self, now: datetime, event_ids: Iterable[UUID] | None = None) -> list[Booking]:
+        """Pending bookings whose hold ended at or before `now`, locked for update.
+        Rows another transaction is already handling are skipped, not waited for."""

@@ -33,8 +33,9 @@ def index():
 
 
 @pytest.fixture
-def service(uow, index):
-    return EventService(uow=uow, clock=FixedClock(NOW), labeler=SeatLabeler(), index=index)
+def service(uow, index, holds_for):
+    clock = FixedClock(NOW)
+    return EventService(uow=uow, clock=clock, labeler=SeatLabeler(), index=index, holds=holds_for(clock))
 
 
 # --- search index sync ------------------------------------------------------

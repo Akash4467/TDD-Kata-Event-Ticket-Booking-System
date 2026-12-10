@@ -33,13 +33,15 @@ def index():
 
 
 @pytest.fixture
-def events(uow, index):
-    return EventService(uow=uow, clock=FixedClock(NOW), labeler=SeatLabeler(), index=index)
+def events(uow, index, holds_for):
+    clock = FixedClock(NOW)
+    return EventService(uow=uow, clock=clock, labeler=SeatLabeler(), index=index, holds=holds_for(clock))
 
 
 @pytest.fixture
-def service(uow, index):
-    return SearchService(index=index, uow=uow, clock=FixedClock(NOW))
+def service(uow, index, holds_for):
+    clock = FixedClock(NOW)
+    return SearchService(index=index, uow=uow, clock=clock, holds=holds_for(clock))
 
 
 def test_returns_events_in_index_order_with_live_seat_counts(service, events, index):

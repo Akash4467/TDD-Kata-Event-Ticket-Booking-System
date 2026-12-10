@@ -6,20 +6,24 @@ Everything else depends on ports (ABCs); only this module knows the concrete cla
 from datetime import timedelta
 
 from elasticsearch import Elasticsearch
+from redis import Redis
 
 from app.adapters.db.database import Database
 from app.adapters.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.adapters.redis.seat_lock import RedisSeatLock
 from app.adapters.search.elasticsearch_index import ElasticsearchEventIndex
 from app.adapters.security.bcrypt_hasher import BcryptPasswordHasher
 from app.adapters.security.jwt_token_service import JwtTokenService
 from app.adapters.system_clock import SystemClock
 from app.config import Settings
+from app.domain.seat import SeatLabeler
 from app.ports.clock import Clock
 from app.ports.search_index import SearchIndex
-from app.domain.seat import SeatLabeler
 from app.ports.unit_of_work import UnitOfWork
 from app.services.auth_service import AuthService
+from app.services.booking_service import BookingService
 from app.services.event_service import EventService
+from app.services.hold_releaser import HoldReleaser
 from app.services.search_service import SearchService
 
 
@@ -41,6 +45,9 @@ class Container:
             settings.elasticsearch_index,
             refresh_on_write=settings.elasticsearch_refresh_on_write,
         )
+        self._redis = Redis.from_url(settings.redis_url, decode_responses=True)
+        self._seat_lock = RedisSeatLock(self._redis)
+        self._hold_ttl = timedelta(seconds=settings.hold_ttl_seconds)
 
     @property
     def settings(self) -> Settings:
@@ -58,11 +65,29 @@ class Container:
 
     def event_service(self) -> EventService:
         return EventService(
-            uow=self.new_unit_of_work(), clock=self._clock, labeler=self._labeler, index=self._search_index
+            uow=self.new_unit_of_work(),
+            clock=self._clock,
+            labeler=self._labeler,
+            index=self._search_index,
+            holds=self._hold_releaser(),
         )
 
     def search_service(self) -> SearchService:
-        return SearchService(index=self._search_index, uow=self.new_unit_of_work(), clock=self._clock)
+        return SearchService(
+            index=self._search_index, uow=self.new_unit_of_work(), clock=self._clock, holds=self._hold_releaser()
+        )
+
+    def booking_service(self) -> BookingService:
+        return BookingService(
+            uow=self.new_unit_of_work(),
+            lock=self._seat_lock,
+            holds=self._hold_releaser(),
+            clock=self._clock,
+            hold_ttl=self._hold_ttl,
+        )
+
+    def _hold_releaser(self) -> HoldReleaser:
+        return HoldReleaser(uow=self.new_unit_of_work(), lock=self._seat_lock, clock=self._clock)
 
     @property
     def search_index(self) -> SearchIndex:
@@ -71,3 +96,4 @@ class Container:
     def close(self) -> None:
         self._database.dispose()
         self._elasticsearch.close()
+        self._redis.close()

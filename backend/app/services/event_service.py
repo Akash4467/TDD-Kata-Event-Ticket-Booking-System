@@ -9,6 +9,7 @@ from app.domain.seat import Seat, SeatLabeler
 from app.ports.clock import Clock
 from app.ports.search_index import SearchIndex
 from app.ports.unit_of_work import UnitOfWork
+from app.services.hold_releaser import HoldReleaser
 
 
 @dataclass(frozen=True)
@@ -28,11 +29,14 @@ class EventDetail:
 
 
 class EventService:
-    def __init__(self, uow: UnitOfWork, clock: Clock, labeler: SeatLabeler, index: SearchIndex) -> None:
+    def __init__(
+        self, uow: UnitOfWork, clock: Clock, labeler: SeatLabeler, index: SearchIndex, holds: HoldReleaser
+    ) -> None:
         self._uow = uow
         self._clock = clock
         self._labeler = labeler
         self._index = index
+        self._holds = holds
 
     def create(self, details: EventDetails, total_seats: int) -> EventSummary:
         self._require_future(details)
@@ -61,12 +65,14 @@ class EventService:
         return EventSummary(event, available)
 
     def list_upcoming(self) -> list[EventSummary]:
+        self._holds.release_expired()
         with self._uow:
             events = self._uow.events.list_upcoming(self._clock.now())
             counts = self._uow.seats.count_available(event.id for event in events)
         return [EventSummary(event, counts[event.id]) for event in events]
 
     def get(self, event_id: UUID) -> EventDetail:
+        self._holds.release_expired([event_id])
         with self._uow:
             event = self._get_or_404(event_id)
             return EventDetail(event, self._uow.seats.list_for_event(event_id))

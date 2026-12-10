@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.adapters.db.booking_repository import SqlAlchemyBookingRepository
 from app.adapters.db.event_repository import SqlAlchemyEventRepository
 from app.adapters.db.seat_repository import SqlAlchemySeatRepository
 from app.adapters.db.user_repository import SqlAlchemyUserRepository
@@ -24,6 +25,7 @@ class SqlAlchemyUnitOfWork(UnitOfWork):
         self.users = SqlAlchemyUserRepository(self._session)
         self.events = SqlAlchemyEventRepository(self._session)
         self.seats = SqlAlchemySeatRepository(self._session)
+        self.bookings = SqlAlchemyBookingRepository(self._session)
         return super().__enter__()
 
     def __exit__(self, *exc_info) -> None:

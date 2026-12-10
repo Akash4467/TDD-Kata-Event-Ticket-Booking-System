@@ -50,3 +50,17 @@ class DuplicateEmailError(ConflictError):
 class DuplicateEventCodeError(ConflictError):
     def __init__(self, code: str) -> None:
         super().__init__(f"Event code '{code}' already exists")
+
+
+class SeatUnavailableError(ConflictError):
+    def __init__(self) -> None:
+        super().__init__("One or more selected seats are no longer available")
+
+
+class EventStartedError(ConflictError):
+    def __init__(self) -> None:
+        super().__init__("This event has already started")
+
+
+class InvalidBookingStateError(ConflictError):
+    """The booking's current status doesn't allow this action (e.g. cancelling twice)."""

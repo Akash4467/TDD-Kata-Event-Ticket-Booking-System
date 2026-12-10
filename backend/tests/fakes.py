@@ -1,6 +1,6 @@
 """In-memory test doubles for the ports, so services can be unit-tested without I/O."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from app.domain.event import Event
@@ -18,6 +18,9 @@ class FixedClock(Clock):
 
     def now(self) -> datetime:
         return self._now
+
+    def advance(self, delta: timedelta) -> None:
+        self._now += delta
 
 
 class FakePasswordHasher(PasswordHasher):

@@ -18,6 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.adapters.db.database import Base
+from app.domain.booking import BookingStatus
 from app.domain.event import Category
 from app.domain.seat import SeatStatus
 from app.domain.user import Role
@@ -76,3 +77,46 @@ class SeatRecord(Base):
         Enum(SeatStatus, name="seat_status", values_callable=_enum_values),
         server_default=SeatStatus.AVAILABLE.value,
     )
+    # The booking currently holding this seat (pending or booked); NULL when available.
+    booking_id: Mapped[UUID | None] = mapped_column(ForeignKey("bookings.id", ondelete="SET NULL"))
+
+
+class BookingRecord(Base):
+    __tablename__ = "bookings"
+    __table_args__ = (
+        CheckConstraint("tickets >= 1", name="ck_bookings_tickets_positive"),
+        CheckConstraint("total_price = unit_price * tickets", name="ck_bookings_total_price"),
+        Index("ix_bookings_user_booked_at", "user_id", "booked_at"),
+        Index("ix_bookings_event_status_hold", "event_id", "status", "hold_expires_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    # SET NULL so a booking (with its snapshot below) outlives a deleted event.
+    event_id: Mapped[UUID | None] = mapped_column(ForeignKey("events.id", ondelete="SET NULL"))
+    event_code: Mapped[str] = mapped_column(String(50))
+    event_name: Mapped[str] = mapped_column(String(200))
+    event_venue: Mapped[str] = mapped_column(String(200))
+    event_starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    tickets: Mapped[int]
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    total_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    status: Mapped[BookingStatus] = mapped_column(
+        Enum(BookingStatus, name="booking_status", values_callable=_enum_values)
+    )
+    booked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    hold_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class BookingSeatRecord(Base):
+    """Permanent record of a booking's seats; the label survives seat deletion."""
+
+    __tablename__ = "booking_seats"
+
+    booking_id: Mapped[UUID] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"), primary_key=True)
+    seat_label: Mapped[str] = mapped_column(String(10), primary_key=True)
+    seat_id: Mapped[UUID | None] = mapped_column(ForeignKey("seats.id", ondelete="SET NULL"))
+    position: Mapped[int]  # keeps seats in the order they were booked
