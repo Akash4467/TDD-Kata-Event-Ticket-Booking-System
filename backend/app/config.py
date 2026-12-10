@@ -9,7 +9,7 @@ class DatabaseSettings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str = "postgresql+psycopg://tickets:tickets@localhost:5432/tickets"
+    database_url: str = "postgresql+psycopg://tickets:tickets@127.0.0.1:5432/tickets"
 
 
 class Settings(DatabaseSettings):
@@ -17,3 +17,6 @@ class Settings(DatabaseSettings):
     jwt_secret: str = Field(min_length=32)
     jwt_ttl_minutes: int = 60
     bcrypt_rounds: int = 12
+    elasticsearch_url: str = "http://127.0.0.1:9200"
+    elasticsearch_index: str = "events"
+    elasticsearch_refresh_on_write: bool = False

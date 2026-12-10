@@ -7,6 +7,7 @@ from app.domain.errors import DuplicateEventCodeError, NotFoundError, Validation
 from app.domain.event import Event, EventDetails
 from app.domain.seat import Seat, SeatLabeler
 from app.ports.clock import Clock
+from app.ports.search_index import SearchIndex
 from app.ports.unit_of_work import UnitOfWork
 
 
@@ -27,10 +28,11 @@ class EventDetail:
 
 
 class EventService:
-    def __init__(self, uow: UnitOfWork, clock: Clock, labeler: SeatLabeler) -> None:
+    def __init__(self, uow: UnitOfWork, clock: Clock, labeler: SeatLabeler, index: SearchIndex) -> None:
         self._uow = uow
         self._clock = clock
         self._labeler = labeler
+        self._index = index
 
     def create(self, details: EventDetails, total_seats: int) -> EventSummary:
         self._require_future(details)
@@ -41,6 +43,8 @@ class EventService:
             self._uow.events.add(event)
             self._uow.seats.add_many(Seat.create(event.id, row, number) for row, number in positions)
             self._uow.commit()
+        # Index only after the commit, so search never shows an event Postgres doesn't have.
+        self._index.upsert(event)
         return EventSummary(event, seats_available=total_seats)
 
     def update(self, event_id: UUID, details: EventDetails) -> EventSummary:
@@ -53,6 +57,7 @@ class EventService:
             self._uow.events.save(event)
             available = self._uow.seats.count_available([event.id])[event.id]
             self._uow.commit()
+        self._index.upsert(event)
         return EventSummary(event, available)
 
     def list_upcoming(self) -> list[EventSummary]:
@@ -75,6 +80,12 @@ class EventService:
             available = self._uow.seats.count_available([event_id])[event_id]
             self._uow.commit()
         return EventSummary(event, available)
+
+    def reindex(self) -> int:
+        """Rebuild the search index from Postgres; repairs any drift. Returns events indexed."""
+        with self._uow:
+            events = self._uow.events.list_all()
+        return self._index.rebuild(events)
 
     def _get_or_404(self, event_id: UUID, for_update: bool = False) -> Event:
         event = self._uow.events.get(event_id, for_update=for_update)

@@ -38,6 +38,10 @@ class ConflictError(DomainError):
     """The request clashes with current state (duplicate, seat taken, already cancelled)."""
 
 
+class UnavailableError(DomainError):
+    """A supporting service (e.g. search) is temporarily down; retrying later may work."""
+
+
 class DuplicateEmailError(ConflictError):
     def __init__(self) -> None:
         super().__init__("Email is already registered")

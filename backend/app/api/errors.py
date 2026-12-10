@@ -9,6 +9,7 @@ from app.domain.errors import (
     DomainError,
     ForbiddenError,
     NotFoundError,
+    UnavailableError,
     ValidationError,
 )
 
@@ -20,6 +21,7 @@ class DomainErrorHandler:
         ForbiddenError: 403,
         NotFoundError: 404,
         ConflictError: 409,
+        UnavailableError: 503,
     }
 
     def status_for(self, error: DomainError) -> int:

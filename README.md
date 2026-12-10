@@ -29,6 +29,13 @@ uv run uvicorn --factory app.main:create_app --reload
 
 The API is at http://localhost:8000 (`GET /api/health`, docs at `/docs`).
 
+If search results ever drift from the database (e.g. Elasticsearch was down during a write),
+rebuild the index from Postgres:
+
+```bash
+uv run python -m app.cli reindex
+```
+
 ## Running tests
 
 ```bash

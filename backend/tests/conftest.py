@@ -12,6 +12,8 @@ from sqlalchemy.engine import make_url
 
 from app.adapters.db.database import Base, Database
 from app.adapters.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.adapters.search.elasticsearch_index import ElasticsearchEventIndex
+from elasticsearch import Elasticsearch
 from app.config import Settings
 from app.container import Container
 from app.main import create_app
@@ -19,13 +21,19 @@ from fastapi.testclient import TestClient
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
-    "postgresql+psycopg://tickets:tickets@localhost:5432/tickets_test",
+    "postgresql+psycopg://tickets:tickets@127.0.0.1:5432/tickets_test",
 )
 TEST_JWT_SECRET = "test-secret-that-is-at-least-32-bytes"
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
+TEST_ELASTICSEARCH_URL = os.environ.get("TEST_ELASTICSEARCH_URL", "http://127.0.0.1:9200")
+TEST_SEARCH_INDEX = "events_test"
+
 # Settings() reads these, so anything built from the environment points at the test setup.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ["ELASTICSEARCH_URL"] = TEST_ELASTICSEARCH_URL
+os.environ["ELASTICSEARCH_INDEX"] = TEST_SEARCH_INDEX
+os.environ["ELASTICSEARCH_REFRESH_ON_WRITE"] = "true"  # searches see writes immediately
 os.environ.setdefault("JWT_SECRET", TEST_JWT_SECRET)
 os.environ.setdefault("BCRYPT_ROUNDS", "4")
 
@@ -81,7 +89,24 @@ def uow(clean_database):
 
 
 @pytest.fixture
-def container(clean_database):
+def clean_search():
+    """Empties the test search index after the test (keeps its mapping)."""
+    client = Elasticsearch(TEST_ELASTICSEARCH_URL)
+    yield client
+    if client.indices.exists(index=TEST_SEARCH_INDEX):
+        client.delete_by_query(
+            index=TEST_SEARCH_INDEX, query={"match_all": {}}, refresh=True, conflicts="proceed"
+        )
+    client.close()
+
+
+@pytest.fixture
+def search_index(clean_search):
+    return ElasticsearchEventIndex(clean_search, TEST_SEARCH_INDEX, refresh_on_write=True)
+
+
+@pytest.fixture
+def container(clean_database, clean_search):
     container = Container(Settings())
     yield container
     container.close()

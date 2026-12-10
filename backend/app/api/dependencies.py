@@ -8,6 +8,7 @@ from app.domain.errors import AuthenticationError, ForbiddenError
 from app.domain.user import User
 from app.services.auth_service import AuthService
 from app.services.event_service import EventService
+from app.services.search_service import SearchService
 
 _bearer = HTTPBearer(auto_error=False)  # we raise our own 401 so the body format stays consistent
 
@@ -22,6 +23,10 @@ def get_auth_service(container: Container = Depends(get_container)) -> AuthServi
 
 def get_event_service(container: Container = Depends(get_container)) -> EventService:
     return container.event_service()
+
+
+def get_search_service(container: Container = Depends(get_container)) -> SearchService:
+    return container.search_service()
 
 
 def get_current_user(

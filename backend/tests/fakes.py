@@ -3,9 +3,11 @@
 from datetime import datetime
 from uuid import UUID
 
+from app.domain.event import Event
 from app.domain.user import User
 from app.ports.clock import Clock
 from app.ports.repositories import UserRepository
+from app.ports.search_index import SearchCriteria, SearchIndex
 from app.ports.security import PasswordHasher
 from app.ports.unit_of_work import UnitOfWork
 
@@ -53,3 +55,25 @@ class FakeUnitOfWork(UnitOfWork):
 
     def rollback(self) -> None:
         pass
+
+
+class FakeSearchIndex(SearchIndex):
+    """Records writes; `search` returns whatever ids the test preloads in `results`."""
+
+    def __init__(self) -> None:
+        self.upserted: list[Event] = []
+        self.removed: list[UUID] = []
+        self.results: list[UUID] = []
+
+    def upsert(self, event: Event) -> None:
+        self.upserted.append(event)
+
+    def remove(self, event_id: UUID) -> None:
+        self.removed.append(event_id)
+
+    def search(self, criteria: SearchCriteria, now: datetime) -> list[UUID]:
+        return list(self.results)
+
+    def rebuild(self, events) -> int:
+        self.upserted = list(events)
+        return len(self.upserted)

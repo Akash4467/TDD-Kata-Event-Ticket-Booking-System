@@ -1,8 +1,10 @@
 """Admin command line. Usage:
 
     uv run python -m app.cli create-admin --email root@example.com [--password ...]
+    uv run python -m app.cli reindex
 
 Without --password the password is prompted for, so it stays out of shell history.
+`reindex` rebuilds the Elasticsearch index from Postgres (e.g. after the index was lost).
 """
 
 import argparse
@@ -40,6 +42,16 @@ def _create_admin(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reindex(_args: argparse.Namespace) -> int:
+    container = Container(Settings())
+    try:
+        count = container.event_service().reindex()
+    finally:
+        container.close()
+    print(f"Indexed {count} events")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -48,6 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     create_admin.add_argument("--email", required=True)
     create_admin.add_argument("--password", help="omit to be prompted")
     create_admin.set_defaults(handler=_create_admin)
+
+    reindex = commands.add_parser("reindex", help="rebuild the search index from the database")
+    reindex.set_defaults(handler=_reindex)
 
     args = parser.parse_args(argv)
     return args.handler(args)

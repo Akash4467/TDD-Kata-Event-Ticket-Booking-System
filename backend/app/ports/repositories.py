@@ -36,8 +36,15 @@ class EventRepository(ABC):
     def get_by_code(self, code: str) -> Event | None: ...
 
     @abstractmethod
+    def get_many(self, event_ids: list[UUID]) -> list[Event]:
+        """Events in the order of `event_ids`; ids that don't exist are skipped."""
+
+    @abstractmethod
     def save(self, event: Event) -> None:
         """Persists changed details. Raises DuplicateEventCodeError if the new code is taken."""
+
+    @abstractmethod
+    def list_all(self) -> list[Event]: ...
 
     @abstractmethod
     def list_upcoming(self, now: datetime) -> list[Event]:

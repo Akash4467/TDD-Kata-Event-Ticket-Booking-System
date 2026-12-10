@@ -10,7 +10,7 @@ from app.domain.errors import DuplicateEventCodeError, NotFoundError, Validation
 from app.domain.event import Category, EventDetails
 from app.domain.seat import SeatLabeler
 from app.services.event_service import EventService
-from tests.fakes import FixedClock
+from tests.fakes import FakeSearchIndex, FixedClock
 
 NOW = datetime(2027, 1, 1, 12, 0, tzinfo=UTC)
 
@@ -28,8 +28,38 @@ def details(code="ROCK-27", starts_at=NOW + timedelta(days=30), **overrides) -> 
 
 
 @pytest.fixture
-def service(uow):
-    return EventService(uow=uow, clock=FixedClock(NOW), labeler=SeatLabeler())
+def index():
+    return FakeSearchIndex()
+
+
+@pytest.fixture
+def service(uow, index):
+    return EventService(uow=uow, clock=FixedClock(NOW), labeler=SeatLabeler(), index=index)
+
+
+# --- search index sync ------------------------------------------------------
+
+def test_create_indexes_the_new_event(service, index):
+    event = service.create(details(), total_seats=1).event
+
+    assert [e.id for e in index.upserted] == [event.id]
+
+
+def test_update_reindexes_with_new_details(service, index):
+    event_id = service.create(details(), total_seats=1).event.id
+
+    service.update(event_id, details(name="Renamed"))
+
+    assert index.upserted[-1].name == "Renamed"
+
+
+def test_failed_create_does_not_touch_the_index(service, index):
+    service.create(details(), total_seats=1)
+
+    with pytest.raises(DuplicateEventCodeError):
+        service.create(details(), total_seats=1)
+
+    assert len(index.upserted) == 1
 
 
 # --- create -----------------------------------------------------------------

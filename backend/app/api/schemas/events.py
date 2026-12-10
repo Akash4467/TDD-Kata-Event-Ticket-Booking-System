@@ -7,6 +7,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from app.domain.event import Category, EventDetails
 from app.domain.seat import Seat, SeatStatus
+from app.ports.search_index import SearchCriteria
 from app.services.event_service import EventDetail, EventSummary
 
 MAX_SEATS_PER_REQUEST = 5000
@@ -82,4 +83,25 @@ class EventDetailResponse(EventResponse):
         return cls(
             **EventResponse.from_summary(detail).model_dump(),
             seats=[SeatResponse.from_domain(seat) for seat in detail.seats],
+        )
+
+
+class SearchParams(BaseModel):
+    """Query string of GET /api/events/search. Dates must include a timezone."""
+
+    q: str | None = Field(default=None, max_length=200)
+    category: Category | None = None
+    date_from: AwareDatetime | None = None
+    date_to: AwareDatetime | None = None
+    price_min: Decimal | None = Field(default=None, ge=0)
+    price_max: Decimal | None = Field(default=None, ge=0)
+
+    def to_criteria(self) -> SearchCriteria:
+        return SearchCriteria(
+            query=self.q,
+            category=self.category,
+            date_from=self.date_from,
+            date_to=self.date_to,
+            price_min=self.price_min,
+            price_max=self.price_max,
         )

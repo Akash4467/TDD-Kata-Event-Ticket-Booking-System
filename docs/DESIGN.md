@@ -132,6 +132,7 @@ No AWS keys are stored in GitHub. The OIDC role, ECR repository and IAM permissi
 | `ForbiddenError` (not admin, not booking owner) | 403 |
 | `NotFoundError` | 404 |
 | `ConflictError` (duplicate code or email, seat taken, already cancelled, event started, hold expired) | 409 |
+| `UnavailableError` (search index unreachable) | 503 |
 
 ---
 
@@ -316,11 +317,13 @@ classDiagram
         +list_upcoming() List~EventSummary~
         +get(event_id) EventDetail
         +add_seats(event_id, count) Event
+        +reindex() int
     }
 
     class SearchService {
         -SearchIndex index
         -UnitOfWork uow
+        -Clock clock
         +search(criteria) List~EventSummary~
     }
 
@@ -392,8 +395,8 @@ classDiagram
         <<interface>>
         +upsert(event) void
         +remove(event_id) void
-        +search(criteria) List~UUID~
-        +rebuild(events) void
+        +search(criteria, now) List~UUID~
+        +rebuild(events) int
     }
     class PaymentGateway {
         <<interface>>
@@ -449,6 +452,7 @@ classDiagram
     EventService --> BookingService : delete cancels bookings
     SearchService --> SearchIndex
     SearchService --> UnitOfWork
+    SearchService --> Clock
     BookingService --> UnitOfWork
     BookingService --> SeatLock
     BookingService --> PaymentGateway
@@ -480,6 +484,7 @@ classDiagram
     DomainError <|-- ForbiddenError
     DomainError <|-- NotFoundError
     DomainError <|-- ConflictError
+    DomainError <|-- UnavailableError
     ConflictError <|-- DuplicateEventCodeError
     ConflictError <|-- DuplicateEmailError
     ConflictError <|-- SeatUnavailableError

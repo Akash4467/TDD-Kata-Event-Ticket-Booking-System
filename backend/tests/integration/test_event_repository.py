@@ -146,3 +146,14 @@ def test_last_position_of_event_without_seats_is_none(uow):
 
     with uow:
         assert uow.seats.last_position(event.id) is None
+
+
+def test_get_many_keeps_requested_order_and_skips_missing(uow):
+    first, second = make_event(code="ONE"), make_event(code="TWO")
+    save(uow, first)
+    save(uow, second)
+
+    with uow:
+        loaded = uow.events.get_many([second.id, uuid4(), first.id])
+
+    assert [e.code for e in loaded] == ["TWO", "ONE"]

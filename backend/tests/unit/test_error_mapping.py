@@ -11,6 +11,7 @@ from app.domain.errors import (
     DomainError,
     ForbiddenError,
     NotFoundError,
+    UnavailableError,
     ValidationError,
 )
 
@@ -28,6 +29,7 @@ class SeatTakenError(ConflictError):
         (NotFoundError("bad"), 404),
         (ConflictError("bad"), 409),
         (SeatTakenError("bad"), 409),
+        (UnavailableError("bad"), 503),
     ],
 )
 def test_status_for_each_error(error, status):

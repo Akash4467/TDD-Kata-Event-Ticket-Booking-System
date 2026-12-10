@@ -1,18 +1,21 @@
 """Event endpoints. Browsing needs a logged-in user; changes need an admin."""
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
-from app.api.dependencies import get_current_user, get_event_service, require_admin
+from app.api.dependencies import get_current_user, get_event_service, get_search_service, require_admin
 from app.api.schemas.events import (
     AddSeatsRequest,
     CreateEventRequest,
     EventDetailResponse,
     EventDetailsRequest,
     EventResponse,
+    SearchParams,
 )
 from app.services.event_service import EventService
+from app.services.search_service import SearchService
 
 router = APIRouter(prefix="/api/events", tags=["events"])
 
@@ -23,6 +26,14 @@ admin_only = [Depends(require_admin)]
 @router.get("", response_model=list[EventResponse], dependencies=user_only)
 def list_upcoming(events: EventService = Depends(get_event_service)) -> list[EventResponse]:
     return [EventResponse.from_summary(summary) for summary in events.list_upcoming()]
+
+
+# Declared before /{event_id} so "search" is never read as an event id.
+@router.get("/search", response_model=list[EventResponse], dependencies=user_only)
+def search_events(
+    params: Annotated[SearchParams, Query()], search: SearchService = Depends(get_search_service)
+) -> list[EventResponse]:
+    return [EventResponse.from_summary(summary) for summary in search.search(params.to_criteria())]
 
 
 @router.get("/{event_id}", response_model=EventDetailResponse, dependencies=user_only)

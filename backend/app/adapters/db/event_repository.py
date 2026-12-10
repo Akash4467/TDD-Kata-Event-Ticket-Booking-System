@@ -30,10 +30,18 @@ class SqlAlchemyEventRepository(EventRepository):
     def get_by_code(self, code: str) -> Event | None:
         return self._to_domain(self._session.scalar(select(EventRecord).where(EventRecord.code == code)))
 
+    def get_many(self, event_ids: list[UUID]) -> list[Event]:
+        records = self._session.scalars(select(EventRecord).where(EventRecord.id.in_(event_ids)))
+        by_id = {record.id: record for record in records}
+        return [self._to_domain(by_id[event_id]) for event_id in event_ids if event_id in by_id]
+
     def save(self, event: Event) -> None:
         record = self._session.get(EventRecord, event.id)
         self._copy_details(event, record)
         self._flush(event.code)
+
+    def list_all(self) -> list[Event]:
+        return [self._to_domain(record) for record in self._session.scalars(select(EventRecord))]
 
     def list_upcoming(self, now: datetime) -> list[Event]:
         records = self._session.scalars(
