@@ -10,6 +10,7 @@ from redis import Redis
 
 from app.adapters.db.database import Database
 from app.adapters.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.adapters.payments.demo_gateway import DemoPaymentGateway
 from app.adapters.redis.seat_lock import RedisSeatLock
 from app.adapters.search.elasticsearch_index import ElasticsearchEventIndex
 from app.adapters.security.bcrypt_hasher import BcryptPasswordHasher
@@ -48,6 +49,7 @@ class Container:
         self._redis = Redis.from_url(settings.redis_url, decode_responses=True)
         self._seat_lock = RedisSeatLock(self._redis)
         self._hold_ttl = timedelta(seconds=settings.hold_ttl_seconds)
+        self._payments = DemoPaymentGateway()
 
     @property
     def settings(self) -> Settings:
@@ -84,6 +86,7 @@ class Container:
             holds=self._hold_releaser(),
             clock=self._clock,
             hold_ttl=self._hold_ttl,
+            payments=self._payments,
         )
 
     def _hold_releaser(self) -> HoldReleaser:

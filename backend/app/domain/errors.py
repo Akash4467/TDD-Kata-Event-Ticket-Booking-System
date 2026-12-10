@@ -64,3 +64,8 @@ class EventStartedError(ConflictError):
 
 class InvalidBookingStateError(ConflictError):
     """The booking's current status doesn't allow this action (e.g. cancelling twice)."""
+
+
+class HoldExpiredError(ConflictError):
+    def __init__(self) -> None:
+        super().__init__("Your seat hold has expired, please book again")

@@ -235,7 +235,7 @@ classDiagram
         +confirm(now) void
         +fail() void
         +expire() void
-        +cancel(requester_id, event, now) void
+        +cancel(now, event_starts_at) void
         +cancel_for_event_removal() void
         +is_hold_expired(now) bool
         +is_owned_by(user_id) bool
@@ -369,7 +369,7 @@ classDiagram
         +pick_available(event_id, count) List~Seat~
         +mark_pending(seat_ids, booking_id) int
         +get_many(seat_ids) List~Seat~
-        +mark_booked(seat_ids) void
+        +mark_booked(seat_ids, booking_id) void
         +release(seat_ids, booking_id) void
         +count_available(event_ids) Dict
         +last_position(event_id) Tuple
@@ -407,7 +407,7 @@ classDiagram
     }
     class PaymentGateway {
         <<interface>>
-        +charge(booking, outcome) PaymentResult
+        +charge(reference, amount, token) bool
     }
     class Clock {
         <<interface>>
@@ -591,7 +591,7 @@ sequenceDiagram
     U->>R: POST /api/bookings/{id}/cancel
     R->>S: cancel(user, booking_id)
     S->>DB: BEGIN, get_for_update(booking_id), get event
-    S->>S: booking.cancel(user.id, event, now)
+    S->>S: owner check, then booking.cancel(now, event.starts_at)
     Note right of S: raises Forbidden (not owner),<br/>InvalidBookingState (not confirmed),<br/>EventStarted (event began)
     S->>DB: seats → available, save booking (cancelled)
     S->>DB: COMMIT

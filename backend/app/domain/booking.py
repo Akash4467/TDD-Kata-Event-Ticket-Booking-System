@@ -7,7 +7,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from app.domain.errors import InvalidBookingStateError, ValidationError
+from app.domain.errors import EventStartedError, HoldExpiredError, InvalidBookingStateError, ValidationError
 from app.domain.event import Event
 from app.domain.seat import Seat
 
@@ -155,6 +155,26 @@ class Booking:
 
     def expire(self) -> None:
         self._transition(BookingStatus.PENDING, to=BookingStatus.EXPIRED)
+
+    def confirm(self, now: datetime) -> None:
+        """Payment succeeded. Not allowed once the hold has run out, even if not yet cleaned up."""
+        if self._status is BookingStatus.PENDING and self.is_hold_expired(now):
+            raise HoldExpiredError()
+        self._transition(BookingStatus.PENDING, to=BookingStatus.CONFIRMED)
+
+    def fail(self) -> None:
+        """Payment declined."""
+        self._transition(BookingStatus.PENDING, to=BookingStatus.FAILED)
+
+    def cancel(self, now: datetime, event_starts_at: datetime) -> None:
+        """Kata rule: only a confirmed booking, only before the event starts, never twice."""
+        if self._status is BookingStatus.CANCELLED:
+            raise InvalidBookingStateError("Booking is already cancelled")
+        if self._status is not BookingStatus.CONFIRMED:
+            raise InvalidBookingStateError(f"Only confirmed bookings can be cancelled (this one is {self._status.value})")
+        if now >= event_starts_at:
+            raise EventStartedError()
+        self._status = BookingStatus.CANCELLED
 
     def _transition(self, *allowed_from: BookingStatus, to: BookingStatus) -> None:
         if self._status not in allowed_from:

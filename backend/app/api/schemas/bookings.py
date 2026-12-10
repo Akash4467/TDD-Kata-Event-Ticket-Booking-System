@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictInt
@@ -14,6 +15,12 @@ class BookRequest(BaseModel):
     # (TicketCount), so its message is the same everywhere.
     tickets: StrictInt
     seat_ids: list[UUID] | None = Field(default=None, max_length=100)
+
+
+class PayRequest(BaseModel):
+    """Demo payment: the user picks whether the payment goes through."""
+
+    outcome: Literal["success", "declined"]
 
 
 class BookedEventResponse(BaseModel):

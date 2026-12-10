@@ -82,6 +82,10 @@ class SeatRepository(ABC):
         less than requested means someone else got a seat first (the double-booking guard)."""
 
     @abstractmethod
+    def mark_booked(self, seat_ids: Iterable[UUID], booking_id: UUID) -> None:
+        """Payment succeeded: seats held by this booking become booked."""
+
+    @abstractmethod
     def release(self, seat_ids: Iterable[UUID], booking_id: UUID) -> None:
         """Make seats held by this booking available again. Seats now held by another booking
         are left alone."""
@@ -98,6 +102,10 @@ class BookingRepository(ABC):
     @abstractmethod
     def save(self, booking: Booking) -> None:
         """Persists a status change."""
+
+    @abstractmethod
+    def list_for_user(self, user_id: UUID) -> list[Booking]:
+        """The user's bookings, newest first."""
 
     @abstractmethod
     def list_expired_holds(self, now: datetime, event_ids: Iterable[UUID] | None = None) -> list[Booking]:

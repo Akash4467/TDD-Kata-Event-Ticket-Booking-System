@@ -174,3 +174,33 @@ def test_release_leaves_seats_held_by_another_booking(uow, user):
         uow.commit()
 
     assert statuses(uow, event)["A1"] is SeatStatus.PENDING
+
+
+def test_list_for_user_returns_own_bookings_newest_first(uow, user):
+    event, seats = make_event(uow)
+    other_user = User.create(email="bob@example.com", password_hash="h")
+    with uow:
+        uow.users.add(other_user)
+        uow.commit()
+    older = hold(uow, user, event, seats[:1], now=NOW - timedelta(hours=1))
+    newer = hold(uow, user, event, seats[1:3], now=NOW)
+    hold(uow, other_user, event, seats[3:4])
+
+    with uow:
+        mine = uow.bookings.list_for_user(user.id)
+
+    assert [b.id for b in mine] == [newer.id, older.id]
+    assert [s.label for s in mine[0].seats] == ["A2", "A3"]
+
+
+def test_mark_booked_turns_held_seats_booked(uow, user):
+    event, seats = make_event(uow)
+    booking = hold(uow, user, event, seats[:2])
+
+    with uow:
+        uow.seats.mark_booked(booking.seat_ids, booking.id)
+        uow.commit()
+
+    assert [statuses(uow, event)[label] for label in ("A1", "A2", "A3")] == [
+        SeatStatus.BOOKED, SeatStatus.BOOKED, SeatStatus.AVAILABLE,
+    ]

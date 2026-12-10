@@ -49,6 +49,14 @@ class SqlAlchemyBookingRepository(BookingRepository):
         self._session.get(BookingRecord, booking.id).status = booking.status
         self._session.flush()
 
+    def list_for_user(self, user_id: UUID) -> list[Booking]:
+        query = (
+            select(BookingRecord)
+            .where(BookingRecord.user_id == user_id)
+            .order_by(BookingRecord.booked_at.desc())
+        )
+        return self._to_domain(list(self._session.scalars(query)))
+
     def list_expired_holds(self, now: datetime, event_ids: Iterable[UUID] | None = None) -> list[Booking]:
         query = (
             select(BookingRecord)

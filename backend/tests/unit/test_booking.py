@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 
 from app.domain.booking import BookedSeat, Booking, BookingStatus, EventSnapshot
-from app.domain.errors import InvalidBookingStateError
+from app.domain.errors import EventStartedError, HoldExpiredError, InvalidBookingStateError
 from app.domain.event import Category, Event, EventDetails
 from app.domain.seat import Seat
 
@@ -81,3 +81,64 @@ def test_expire_only_from_pending(booking):
 def test_is_owned_by(booking):
     assert booking.is_owned_by(booking.user_id)
     assert not booking.is_owned_by(uuid4())
+
+
+# --- payment ------------------------------------------------------------------
+
+def test_confirm_moves_pending_to_confirmed(booking):
+    booking.confirm(now=NOW)
+
+    assert booking.status is BookingStatus.CONFIRMED
+
+
+def test_confirm_after_hold_expired_is_rejected(booking):
+    with pytest.raises(HoldExpiredError):
+        booking.confirm(now=NOW + HOLD)
+
+    assert booking.status is BookingStatus.PENDING
+
+
+def test_fail_moves_pending_to_failed(booking):
+    booking.fail()
+
+    assert booking.status is BookingStatus.FAILED
+
+
+@pytest.mark.parametrize("settle", ["confirm", "fail"])
+def test_settled_booking_cannot_be_paid_again(booking, settle):
+    getattr(booking, settle)(**({"now": NOW} if settle == "confirm" else {}))
+
+    with pytest.raises(InvalidBookingStateError):
+        booking.fail()
+
+
+# --- cancel -------------------------------------------------------------------
+
+def test_cancel_confirmed_booking_before_event_starts(booking, event):
+    booking.confirm(now=NOW)
+
+    booking.cancel(now=NOW, event_starts_at=event.starts_at)
+
+    assert booking.status is BookingStatus.CANCELLED
+
+
+def test_cannot_cancel_twice(booking, event):
+    booking.confirm(now=NOW)
+    booking.cancel(now=NOW, event_starts_at=event.starts_at)
+
+    with pytest.raises(InvalidBookingStateError, match="already cancelled"):
+        booking.cancel(now=NOW, event_starts_at=event.starts_at)
+
+
+def test_only_confirmed_bookings_can_be_cancelled(booking, event):
+    with pytest.raises(InvalidBookingStateError, match="Only confirmed"):
+        booking.cancel(now=NOW, event_starts_at=event.starts_at)
+
+
+def test_cannot_cancel_once_event_started(booking, event):
+    booking.confirm(now=NOW)
+
+    with pytest.raises(EventStartedError):
+        booking.cancel(now=event.starts_at, event_starts_at=event.starts_at)
+
+    assert booking.status is BookingStatus.CONFIRMED

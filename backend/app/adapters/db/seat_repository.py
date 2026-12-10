@@ -78,6 +78,13 @@ class SqlAlchemySeatRepository(SeatRepository):
         )
         return result.rowcount
 
+    def mark_booked(self, seat_ids: Iterable[UUID], booking_id: UUID) -> None:
+        self._session.execute(
+            update(SeatRecord)
+            .where(SeatRecord.id.in_(list(seat_ids)), SeatRecord.booking_id == booking_id)
+            .values(status=SeatStatus.BOOKED)
+        )
+
     def release(self, seat_ids: Iterable[UUID], booking_id: UUID) -> None:
         self._session.execute(
             update(SeatRecord)

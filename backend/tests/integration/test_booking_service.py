@@ -6,9 +6,13 @@ from uuid import uuid4
 
 import pytest
 
+from app.adapters.payments.demo_gateway import DemoPaymentGateway
 from app.domain.booking import BookingStatus
 from app.domain.errors import (
     EventStartedError,
+    ForbiddenError,
+    HoldExpiredError,
+    InvalidBookingStateError,
     NotFoundError,
     SeatUnavailableError,
     ValidationError,
@@ -39,6 +43,15 @@ def user(uow):
 
 
 @pytest.fixture
+def other_user(uow):
+    user = User.create(email="bob@example.com", password_hash="h")
+    with uow:
+        uow.users.add(user)
+        uow.commit()
+    return user
+
+
+@pytest.fixture
 def holds(holds_for, clock):
     return holds_for(clock)
 
@@ -50,7 +63,9 @@ def events(uow, clock, holds):
 
 @pytest.fixture
 def service(uow, seat_lock, holds, clock):
-    return BookingService(uow=uow, lock=seat_lock, holds=holds, clock=clock, hold_ttl=HOLD)
+    return BookingService(
+        uow=uow, lock=seat_lock, holds=holds, clock=clock, hold_ttl=HOLD, payments=DemoPaymentGateway()
+    )
 
 
 @pytest.fixture
@@ -180,3 +195,138 @@ def test_reading_an_event_releases_expired_holds(service, events, event, user, c
 
     assert events.get(event.id).seats_available == 5
     assert [s.seats_available for s in events.list_upcoming()] == [5]
+
+
+# --- pay ----------------------------------------------------------------------
+
+def test_successful_payment_confirms_booking_and_books_seats(service, events, event, user, redis_client):
+    held = service.book(user, event.id, tickets=2)
+
+    paid = service.pay(user, held.id, token="success")
+
+    assert paid.status is BookingStatus.CONFIRMED
+    assert [seat_statuses(events, event)[l] for l in ("A1", "A2")] == [SeatStatus.BOOKED] * 2
+    assert events.get(event.id).seats_available == 3
+    assert redis_client.get(f"lock:seat:{held.seat_ids[0]}") is None
+
+
+def test_declined_payment_fails_booking_and_frees_seats(service, events, event, user, redis_client):
+    held = service.book(user, event.id, tickets=2)
+
+    paid = service.pay(user, held.id, token="declined")
+
+    assert paid.status is BookingStatus.FAILED
+    assert events.get(event.id).seats_available == 5
+    assert redis_client.get(f"lock:seat:{held.seat_ids[0]}") is None
+
+
+@pytest.mark.parametrize(("token", "status"), [("success", "confirmed"), ("declined", "failed")])
+def test_paying_again_is_idempotent(service, events, event, user, token, status):
+    held = service.book(user, event.id, tickets=1)
+    service.pay(user, held.id, token=token)
+
+    again = service.pay(user, held.id, token="success")
+
+    assert again.status.value == status
+    assert events.get(event.id).seats_available == (4 if status == "confirmed" else 5)
+
+
+def test_paying_after_hold_expired_is_rejected_and_seats_freed(service, events, event, user, clock, uow):
+    held = service.book(user, event.id, tickets=1)
+    clock.advance(HOLD)
+
+    with pytest.raises(HoldExpiredError):
+        service.pay(user, held.id, token="success")
+
+    with uow:
+        assert uow.bookings.get(held.id).status is BookingStatus.EXPIRED
+    assert events.get(event.id).seats_available == 5
+
+
+def test_cannot_pay_someone_elses_booking(service, event, user, other_user):
+    held = service.book(user, event.id, tickets=1)
+
+    with pytest.raises(ForbiddenError):
+        service.pay(other_user, held.id, token="success")
+
+
+def test_paying_missing_booking_is_not_found(service, user):
+    with pytest.raises(NotFoundError):
+        service.pay(user, uuid4(), token="success")
+
+
+# --- cancel -------------------------------------------------------------------
+
+def confirmed(service, user, event, tickets=2):
+    return service.pay(user, service.book(user, event.id, tickets=tickets).id, token="success")
+
+
+def test_cancel_returns_tickets_to_seats_available(service, events, event, user):
+    booking = confirmed(service, user, event)
+
+    cancelled = service.cancel(user, booking.id)
+
+    assert cancelled.status is BookingStatus.CANCELLED
+    assert events.get(event.id).seats_available == 5
+    assert set(seat_statuses(events, event).values()) == {SeatStatus.AVAILABLE}
+
+
+def test_cannot_cancel_twice(service, events, event, user):
+    booking = confirmed(service, user, event)
+    service.cancel(user, booking.id)
+
+    with pytest.raises(InvalidBookingStateError, match="already cancelled"):
+        service.cancel(user, booking.id)
+
+    assert events.get(event.id).seats_available == 5
+
+
+def test_only_owner_can_cancel(service, events, event, user, other_user):
+    booking = confirmed(service, user, event)
+
+    with pytest.raises(ForbiddenError):
+        service.cancel(other_user, booking.id)
+
+    assert events.get(event.id).seats_available == 3
+
+
+def test_pending_booking_cannot_be_cancelled(service, event, user):
+    held = service.book(user, event.id, tickets=1)
+
+    with pytest.raises(InvalidBookingStateError, match="Only confirmed"):
+        service.cancel(user, held.id)
+
+
+def test_cannot_cancel_after_event_started(service, event, user, clock):
+    booking = confirmed(service, user, event)
+    clock.advance(timedelta(days=10))
+
+    with pytest.raises(EventStartedError):
+        service.cancel(user, booking.id)
+
+
+def test_cancel_uses_the_events_current_start_time(service, events, event, user, clock):
+    booking = confirmed(service, user, event)
+    events.update(event.id, EventDetails(**{**event.details.__dict__, "starts_at": NOW + timedelta(hours=1)}))
+    clock.advance(timedelta(hours=2))
+
+    with pytest.raises(EventStartedError):
+        service.cancel(user, booking.id)
+
+
+# --- my bookings ----------------------------------------------------------------
+
+def test_list_mine_shows_only_own_bookings_newest_first(service, event, user, other_user, clock):
+    first = confirmed(service, user, event, tickets=1)
+    clock.advance(timedelta(minutes=1))
+    second = service.book(user, event.id, tickets=1)
+    service.book(other_user, event.id, tickets=1)
+
+    assert [b.id for b in service.list_mine(user)] == [second.id, first.id]
+
+
+def test_list_mine_shows_abandoned_holds_as_expired(service, event, user, clock):
+    service.book(user, event.id, tickets=1)
+    clock.advance(HOLD)
+
+    assert [b.status for b in service.list_mine(user)] == [BookingStatus.EXPIRED]
