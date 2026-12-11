@@ -1,5 +1,5 @@
 import type { HttpClient } from './HttpClient'
-import type { EventFilters, EventSummary } from './types'
+import type { EventDetail, EventFilters, EventSummary } from './types'
 
 export class EventsApi {
   private readonly http: HttpClient
@@ -10,6 +10,10 @@ export class EventsApi {
 
   upcoming(): Promise<EventSummary[]> {
     return this.http.get<EventSummary[]>('/api/events')
+  }
+
+  get(id: string): Promise<EventDetail> {
+    return this.http.get<EventDetail>(`/api/events/${id}`)
   }
 
   search(filters: EventFilters): Promise<EventSummary[]> {

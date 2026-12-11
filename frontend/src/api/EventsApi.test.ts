@@ -37,3 +37,11 @@ test('dates become whole local days with a timezone, as the API requires', async
   expect(new Date(params.get('date_to')!).getTime()).toBe(new Date(2027, 0, 12, 23, 59, 59, 999).getTime())
   expect(params.get('date_from')).toMatch(/Z$/)
 })
+
+test('fetches one event with its seats', async () => {
+  const { events, fetchFn } = api()
+
+  await events.get('e1')
+
+  expect(fetchFn.mock.calls[0][0]).toBe('/api/events/e1')
+})

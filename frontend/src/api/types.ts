@@ -31,3 +31,32 @@ export interface EventFilters {
   priceMin?: string
   priceMax?: string
 }
+
+export type SeatStatus = 'available' | 'pending' | 'booked'
+
+export interface Seat {
+  id: string
+  label: string // row letter + number, e.g. "B7"
+  status: SeatStatus
+}
+
+export interface EventDetail extends EventSummary {
+  seats: Seat[]
+}
+
+export type BookingStatus = 'pending' | 'confirmed' | 'failed' | 'expired' | 'cancelled'
+
+export interface Booking {
+  id: string
+  status: BookingStatus
+  event_id: string | null // null once the event was deleted; `event` keeps a snapshot
+  event: { code: string; name: string; venue: string; starts_at: string }
+  tickets: number
+  seats: string[]
+  unit_price: string
+  total_price: string
+  booked_at: string
+  hold_expires_at: string
+}
+
+export type PaymentOutcome = 'success' | 'declined'

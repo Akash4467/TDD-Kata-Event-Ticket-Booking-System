@@ -1,9 +1,11 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import type { BookingsApi } from './BookingsApi'
 import type { EventsApi } from './EventsApi'
 
 /** The API objects pages talk to; built once in main.tsx, replaced by fakes in tests. */
 export interface Apis {
   events: EventsApi
+  bookings: BookingsApi
 }
 
 const ApisContext = createContext<Apis | null>(null)

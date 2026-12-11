@@ -6,14 +6,14 @@ import { TokenStore } from './api/TokenStore'
 import { ApisProvider } from './api/ApisProvider'
 import { AppRoutes } from './App'
 import { AuthProvider, SESSION_EXPIRED } from './auth/AuthProvider'
-import { admin, fakeAuthApi, fakeEventsApi } from './test/fakes'
+import { admin, fakeApis, fakeAuthApi } from './test/fakes'
 
 function renderAt(path: string, { api = fakeAuthApi(), signedIn = false }: { api?: AuthApi; signedIn?: boolean } = {}) {
   const tokens = new TokenStore()
   if (signedIn) tokens.set('jwt')
   render(
     <AuthProvider api={api} tokens={tokens}>
-      <ApisProvider apis={{ events: fakeEventsApi() }}>
+      <ApisProvider apis={fakeApis()}>
         <MemoryRouter initialEntries={[path]}>
           <AppRoutes />
         </MemoryRouter>

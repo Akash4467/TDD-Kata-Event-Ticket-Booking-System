@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router'
 import { useAuth } from './auth/AuthProvider'
+import { EventPage } from './bookings/EventPage'
+import { MyBookingsPage } from './bookings/MyBookingsPage'
 import { EventsPage } from './events/EventsPage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -12,7 +14,8 @@ export function AppRoutes() {
       <Route path="/register" element={<SignedOutOnly><RegisterPage /></SignedOutOnly>} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route index element={<EventsPage />} />
-        <Route path="bookings" element={<Placeholder title="My bookings" />} />
+        <Route path="events/:eventId" element={<EventPage />} />
+        <Route path="bookings" element={<MyBookingsPage />} />
         <Route path="admin" element={<RequireAdmin><Placeholder title="Manage events" /></RequireAdmin>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -75,7 +78,7 @@ function AppShell() {
   )
 }
 
-// shortcut: stand-in pages, replaced in chunks 11-12.
+// shortcut: stand-in page, replaced in chunk 12.
 function Placeholder({ title }: { title: string }) {
   return <h1 className="px-6 py-16 font-display text-7xl md:px-10">{title}</h1>
 }

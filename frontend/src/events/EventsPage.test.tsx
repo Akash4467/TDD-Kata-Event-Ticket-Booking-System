@@ -4,12 +4,12 @@ import { MemoryRouter } from 'react-router'
 import type { EventsApi } from '../api/EventsApi'
 import { ApiError } from '../api/HttpClient'
 import { ApisProvider } from '../api/ApisProvider'
-import { fakeEventsApi, makeEvent } from '../test/fakes'
+import { fakeApis, fakeEventsApi, makeEvent } from '../test/fakes'
 import { EventsPage } from './EventsPage'
 
 function renderPage(events: EventsApi = fakeEventsApi()) {
   render(
-    <ApisProvider apis={{ events }}>
+    <ApisProvider apis={fakeApis({ events })}>
       <MemoryRouter>
         <EventsPage />
       </MemoryRouter>
