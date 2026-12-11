@@ -82,3 +82,20 @@ def test_seed_demo_twice_does_not_duplicate(container, capsys):
 
     assert len(container.event_service().list_upcoming()) == count
     assert f"Created 0 demo events ({count} already existed)" in capsys.readouterr().out
+
+
+def test_seed_demo_creates_the_shared_demo_admin(container, capsys):
+    from app.cli import DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD
+
+    assert main(["seed-demo"]) == 0
+
+    auth = container.auth_service()
+    assert auth.authenticate(auth.login(DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD)).is_admin()
+    assert f"Demo admin: {DEMO_ADMIN_EMAIL}" in capsys.readouterr().out
+
+
+def test_seed_demo_twice_keeps_one_demo_admin(container, capsys):
+    main(["seed-demo"])
+
+    assert main(["seed-demo"]) == 0
+    assert "Demo admin: admin@example.com (already existed)" in capsys.readouterr().out

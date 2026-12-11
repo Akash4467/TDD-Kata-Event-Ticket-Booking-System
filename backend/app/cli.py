@@ -6,7 +6,8 @@
 
 Without --password the password is prompted for, so it stays out of shell history.
 `reindex` rebuilds the Elasticsearch index from Postgres (e.g. after the index was lost).
-`seed-demo` adds sample upcoming events; safe to run again (existing codes are skipped).
+`seed-demo` adds sample upcoming events and the shared demo admin (DEMO_ADMIN_EMAIL /
+DEMO_ADMIN_PASSWORD below); safe to run again (existing codes and the admin are skipped).
 """
 
 import argparse
@@ -20,8 +21,13 @@ import pydantic
 from app.api.schemas.auth import Credentials
 from app.config import Settings
 from app.container import Container
-from app.domain.errors import DomainError, DuplicateEventCodeError
+from app.domain.errors import DomainError, DuplicateEmailError, DuplicateEventCodeError
 from app.domain.event import Category, EventDetails
+
+# shortcut: a fixed, public admin login so reviewers can try the console; replace it with
+# `create-admin` (prompted password) before real users touch the site.
+DEMO_ADMIN_EMAIL = "admin@example.com"
+DEMO_ADMIN_PASSWORD = "Admin@12345"
 
 # (code, name, venue, category, days from now, price, seats)
 _DEMO_EVENTS = (
@@ -84,9 +90,15 @@ def _seed_demo(_args: argparse.Namespace) -> int:
                 created += 1
             except DuplicateEventCodeError:
                 pass
+        try:
+            container.auth_service().create_admin(DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD)
+            admin_note = ""
+        except DuplicateEmailError:
+            admin_note = " (already existed)"
     finally:
         container.close()
     print(f"Created {created} demo events ({len(_DEMO_EVENTS) - created} already existed)")
+    print(f"Demo admin: {DEMO_ADMIN_EMAIL}{admin_note}")
     return 0
 
 
@@ -102,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     reindex = commands.add_parser("reindex", help="rebuild the search index from the database")
     reindex.set_defaults(handler=_reindex)
 
-    seed_demo = commands.add_parser("seed-demo", help="add sample upcoming events")
+    seed_demo = commands.add_parser("seed-demo", help="add sample upcoming events and the demo admin")
     seed_demo.set_defaults(handler=_seed_demo)
 
     args = parser.parse_args(argv)
