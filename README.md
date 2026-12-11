@@ -10,7 +10,7 @@ Architecture follows the Ticketmaster system design breakdown, adapted to this k
 ## Tech stack
 
 - **Backend:** Python 3.12, FastAPI, PostgreSQL, Redis, Elasticsearch (managed with `uv`)
-- **Frontend:** React, TypeScript, Tailwind (coming)
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS 4, React Router (tests: Vitest + Testing Library)
 - **Infra:** docker-compose locally; AWS (EC2, S3, CloudFront) with OpenTofu (coming)
 
 ## Running locally
@@ -30,6 +30,14 @@ uv run uvicorn --factory app.main:create_app --reload
 
 The API is at http://localhost:8000 (`GET /api/health`, docs at `/docs`).
 
+In a second terminal, start the frontend (Node 20+):
+
+```bash
+cd frontend
+npm install
+npm run dev                              # http://localhost:5173, /api is proxied to the backend
+```
+
 If search results ever drift from the database (e.g. Elasticsearch was down during a write),
 rebuild the index from Postgres:
 
@@ -47,6 +55,9 @@ Redis database 15, so your dev data is never touched.
 cd backend
 uv run pytest                                              # whole suite
 uv run pytest --cov=app --cov-report=term-missing          # with coverage
+
+cd ../frontend
+npm test                                                   # frontend unit and page tests
 ```
 
 ## Test report

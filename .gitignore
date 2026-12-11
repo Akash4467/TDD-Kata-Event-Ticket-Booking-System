@@ -9,6 +9,7 @@ htmlcov/
 # Node
 node_modules/
 dist/
+*.tsbuildinfo
 
 # Env and secrets
 .env
@@ -27,5 +28,6 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Local Claude settings
+# Local Claude settings and downloaded third-party skills (each user installs their own)
 .claude/settings.local.json
+.claude/skills/

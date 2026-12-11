@@ -1,0 +1,40 @@
+@import 'tailwindcss';
+@import '@fontsource/bebas-neue/400.css';
+@import '@fontsource-variable/urbanist';
+
+/* Festival-poster look: true black and white, one lavender accent, condensed display type. */
+@theme {
+  --color-ink: #000000;
+  --color-paper: #ffffff;
+  --color-lavender: #c9b6f2;
+  --color-line: #e6e6e6;
+  --color-muted: #6b6b6b;
+  --color-pending: #b7791f;
+  --color-confirmed: #2f855a;
+  --color-failed: #c53030;
+  --color-closed: #8a8a8a;
+
+  --font-display: 'Bebas Neue', 'Arial Narrow', sans-serif;
+  --font-sans: 'Urbanist Variable', system-ui, sans-serif;
+
+  --radius-card: 1.5rem;
+}
+
+@layer base {
+  html {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-lavender);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

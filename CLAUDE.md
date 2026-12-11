@@ -76,6 +76,28 @@ hellointerview Ticketmaster breakdown, adapted to the kata (see "Design" below).
 - **Tests:** pytest against real Postgres, Redis and Elasticsearch via docker-compose, including
   a concurrency test (parallel bookings for the same seat → only one wins).
 
+## Frontend design (reference given by the user)
+
+- **Visual reference:** Dribbble "Festival Landing Page" by Gapsy Studio
+  (https://dribbble.com/shots/27924223-Festival-Landing-Page). Take its style, not its content or brand:
+  - Black hero: huge condensed all-caps display type on the left, a cut-out photo of a performer in front of a
+    big white circle, outlined pill tags, a big stat number bottom-left, stacked right-aligned nav top-right.
+  - Then white sections: a centred heading with small photo tiles placed off to the sides, a short paragraph,
+    a black pill button paired with a small round icon button.
+  - Benefit grid: a 3x2 grid with thin dividers, alternating condensed headings and rounded photos.
+  - A black rounded "date and time" card with an event photo; a lavender FAQ card beside pill-shaped
+    accordion rows; a full-bleed photo call-to-action with white condensed type.
+  - Motion: smooth scroll-driven reveals; sections slide and scale in as you scroll.
+- **Project skills** (installed locally in `.claude/skills/`, which git ignores; use them for every frontend chunk).
+  Sources: `frontend-design` from github.com/anthropics/skills; `charles-hero-effects` from
+  github.com/LemonFace0309/charles-skills (skills/drops); the `3d-*` and `claude-code-setup` skills from
+  github.com/UCHIHA-OBITO003/claude-3d-web-skills.
+  - `frontend-design`: design plan and self-critique before building.
+  - `charles-hero-effects`: layered hero effects (3D parallax from a depth map, grain, background text).
+  - `3d-scene-models`, `3d-materials`: only if a three.js element is added.
+  - `claude-code-setup`: changes `.claude/settings.json`; run it only when the user asks.
+- Where the reference and a skill disagree, the reference wins.
+
 ## Deployment (agreed: Option A, single EC2)
 
 - **IaC:** OpenTofu in `infra/` (modules + `dev.tfvars`), state in S3 with native lockfile.
