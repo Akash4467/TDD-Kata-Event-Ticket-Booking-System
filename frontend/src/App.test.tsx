@@ -3,18 +3,21 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import type { AuthApi } from './api/AuthApi'
 import { TokenStore } from './api/TokenStore'
+import { ApisProvider } from './api/ApisProvider'
 import { AppRoutes } from './App'
 import { AuthProvider, SESSION_EXPIRED } from './auth/AuthProvider'
-import { admin, fakeAuthApi } from './test/fakes'
+import { admin, fakeAuthApi, fakeEventsApi } from './test/fakes'
 
 function renderAt(path: string, { api = fakeAuthApi(), signedIn = false }: { api?: AuthApi; signedIn?: boolean } = {}) {
   const tokens = new TokenStore()
   if (signedIn) tokens.set('jwt')
   render(
     <AuthProvider api={api} tokens={tokens}>
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-      </MemoryRouter>
+      <ApisProvider apis={{ events: fakeEventsApi() }}>
+        <MemoryRouter initialEntries={[path]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </ApisProvider>
     </AuthProvider>,
   )
 }

@@ -1,7 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
+import { ApisProvider } from './api/ApisProvider'
 import { AuthApi } from './api/AuthApi'
+import { EventsApi } from './api/EventsApi'
 import { HttpClient } from './api/HttpClient'
 import { TokenStore } from './api/TokenStore'
 import { AppRoutes } from './App'
@@ -15,9 +17,11 @@ const http = new HttpClient(tokens, undefined, () => window.dispatchEvent(new Ev
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AuthProvider api={new AuthApi(http)} tokens={tokens}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <ApisProvider apis={{ events: new EventsApi(http) }}>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </ApisProvider>
     </AuthProvider>
   </StrictMode>,
 )
