@@ -6,6 +6,7 @@ import type { Booking, BookingStatus } from '../api/types'
 import { Button } from '../ui/Button'
 import { formatPrice, formatWhen } from '../ui/format'
 import { Reveal } from '../ui/Reveal'
+import { useTitle } from '../ui/useTitle'
 
 type Load = { state: 'loading' } | { state: 'ready'; bookings: Booking[] } | { state: 'failed'; message: string }
 
@@ -23,6 +24,7 @@ const canCancel = (booking: Booking) => booking.status === 'confirmed' && new Da
 export function MyBookingsPage() {
   const { bookings: api } = useApis()
   const [load, setLoad] = useState<Load>({ state: 'loading' })
+  useTitle('My bookings')
 
   useEffect(() => {
     api
@@ -53,7 +55,7 @@ export function MyBookingsPage() {
       </section>
 
       <section className="px-6 py-14 md:px-10">
-        {load.state === 'loading' && <p className="py-16 text-center font-display text-3xl text-muted">Loading bookings</p>}
+        {load.state === 'loading' && <p role="status" className="py-16 text-center font-display text-3xl text-muted">Loading bookings</p>}
         {load.state === 'failed' && (
           <p role="alert" className="py-16 text-center">{load.message}</p>
         )}

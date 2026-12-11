@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import type { EventsApi } from '../api/EventsApi'
@@ -128,12 +128,15 @@ test('the pinned background crossfades to the photo of the event scrolled into v
       disconnect() {}
     },
   )
-  const scrollIntoView = (el: Element) =>
+  // The page starts observing in an effect after paint, so wait until it watches the element.
+  const scrollIntoView = async (el: Element) => {
+    await waitFor(() => expect(observers.some((o) => o.targets.includes(el))).toBe(true))
     act(() =>
       observers
         .filter((o) => o.targets.includes(el))
         .forEach((o) => o.callback([{ target: el, isIntersecting: true } as unknown as IntersectionObserverEntry], {} as IntersectionObserver)),
     )
+  }
   renderPage(
     fakeEventsApi({ upcoming: vi.fn().mockResolvedValue([makeEvent(), makeEvent({ id: 'e2', name: 'Hamlet', category: 'theatre' })]) }),
   )
@@ -142,13 +145,13 @@ test('the pinned background crossfades to the photo of the event scrolled into v
   expect(screen.getByTestId('backdrop-e1')).toHaveAttribute('data-active', 'true')
   expect(screen.getByTestId('backdrop-e2')).toHaveAttribute('data-active', 'false')
 
-  scrollIntoView(hamlet)
+  await scrollIntoView(hamlet)
 
   expect(screen.getByTestId('backdrop-e2')).toHaveAttribute('data-active', 'true')
   expect(screen.getByTestId('backdrop-e1')).toHaveAttribute('data-active', 'false')
 
   // The closing call to action is the stage's last slide, so its crowd photo fades in the same way.
-  scrollIntoView(screen.getByRole('heading', { name: 'Your seats are waiting' }).closest('[data-slide]')!)
+  await scrollIntoView(screen.getByRole('heading', { name: 'Your seats are waiting' }).closest('[data-slide]')!)
 
   expect(screen.getByTestId('backdrop-closing')).toHaveAttribute('data-active', 'true')
   expect(screen.getByTestId('backdrop-e2')).toHaveAttribute('data-active', 'false')

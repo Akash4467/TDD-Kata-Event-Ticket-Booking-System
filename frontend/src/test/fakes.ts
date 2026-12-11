@@ -1,6 +1,8 @@
 import type { AuthApi } from '../api/AuthApi'
 import type { Apis } from '../api/ApisProvider'
 import type { BookingsApi } from '../api/BookingsApi'
+import { TokenStore } from '../api/TokenStore'
+import type { AdminServices } from '../admin/AdminApp'
 import type { EventsApi } from '../api/EventsApi'
 import type { Booking, EventDetail, EventSummary, Seat, User } from '../api/types'
 
@@ -36,6 +38,11 @@ export function fakeEventsApi(overrides: Partial<Record<keyof EventsApi, unknown
   return {
     upcoming: vi.fn().mockResolvedValue([makeEvent()]),
     search: vi.fn().mockResolvedValue([]),
+    get: vi.fn().mockResolvedValue(makeEventDetail()),
+    create: vi.fn(),
+    update: vi.fn(),
+    addSeats: vi.fn(),
+    remove: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as EventsApi
 }
@@ -86,4 +93,17 @@ export function fakeBookingsApi(overrides: Partial<Record<keyof BookingsApi, unk
 
 export function fakeApis(overrides: Partial<Apis> = {}): Apis {
   return { events: fakeEventsApi(), bookings: fakeBookingsApi(), ...overrides }
+}
+
+export const ADMIN_TOKEN_KEY = 'tickets.admin-token'
+
+/** The admin console's own session and APIs; `signedIn` stores an admin token first. */
+export function fakeAdminServices({ signedIn = false, auth, apis }: { signedIn?: boolean; auth?: AuthApi; apis?: Partial<Apis> } = {}): AdminServices {
+  const tokens = new TokenStore(ADMIN_TOKEN_KEY)
+  if (signedIn) tokens.set('admin-jwt')
+  return {
+    auth: auth ?? fakeAuthApi({ me: vi.fn().mockResolvedValue(admin), login: vi.fn().mockResolvedValue('admin-jwt') }),
+    tokens,
+    apis: fakeApis(apis),
+  }
 }

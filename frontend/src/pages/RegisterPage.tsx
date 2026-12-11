@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthProvider'
+import { useTitle } from '../ui/useTitle'
 import { AuthLayout } from './AuthLayout'
 import { CredentialsForm } from './CredentialsForm'
 
@@ -8,6 +9,7 @@ const checkPassword = (password: string) => (password.length < 8 ? 'Use at least
 
 export function RegisterPage() {
   const { register } = useAuth()
+  useTitle('Create account')
   const navigate = useNavigate()
 
   return (

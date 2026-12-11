@@ -4,15 +4,18 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { ApiError } from '../api/HttpClient'
 import { TokenStore } from '../api/TokenStore'
 import { AuthProvider } from '../auth/AuthProvider'
-import { fakeAuthApi } from '../test/fakes'
+import { admin, fakeAdminServices, fakeAuthApi } from '../test/fakes'
 import { LoginPage } from './LoginPage'
 
 function renderLogin(api = fakeAuthApi(), from?: string) {
+  const tokens = new TokenStore()
+  const adminServices = fakeAdminServices()
   render(
-    <AuthProvider api={api} tokens={new TokenStore()}>
+    <AuthProvider api={api} tokens={tokens}>
       <MemoryRouter initialEntries={[{ pathname: '/login', state: from ? { from } : undefined }]}>
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
+          <Route path="/login" element={<LoginPage admin={adminServices} />} />
+          <Route path="/admin" element={<p>admin console</p>} />
           <Route path="/" element={<p>events page</p>} />
           <Route path="/bookings" element={<p>bookings page</p>} />
           <Route path="/register" element={<p>register page</p>} />
@@ -20,7 +23,8 @@ function renderLogin(api = fakeAuthApi(), from?: string) {
       </MemoryRouter>
     </AuthProvider>,
   )
-  return api
+  Object.assign(api, { tokens, adminTokens: adminServices.tokens })
+  return api as typeof api & { tokens: TokenStore; adminTokens: TokenStore }
 }
 
 async function fillAndSubmit(email = 'alice@example.com', password = 's3cret-pass') {
@@ -62,4 +66,14 @@ test('links to registration', async () => {
   await userEvent.click(await screen.findByRole('link', { name: 'Create an account' }))
 
   expect(screen.getByText('register page')).toBeInTheDocument()
+})
+
+test('an admin account lands in the admin console, with a console session only', async () => {
+  const api = renderLogin(fakeAuthApi({ me: vi.fn().mockResolvedValue(admin) }))
+
+  await fillAndSubmit('admin@example.com')
+
+  expect(await screen.findByText('admin console')).toBeInTheDocument()
+  expect(api.adminTokens.get()).toBe('admin-jwt')
+  expect(api.tokens.get()).toBeNull()
 })

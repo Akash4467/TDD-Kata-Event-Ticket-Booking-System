@@ -45,3 +45,51 @@ test('fetches one event with its seats', async () => {
 
   expect(fetchFn.mock.calls[0][0]).toBe('/api/events/e1')
 })
+
+const sent = (fetchFn: ReturnType<typeof vi.fn>) => {
+  const [path, init] = fetchFn.mock.calls[0]
+  return { path, method: init.method, body: init.body && JSON.parse(init.body) }
+}
+
+const details = {
+  code: 'JAZZ',
+  name: 'Jazz Evening',
+  venue: 'Blue Hall',
+  category: 'concert' as const,
+  starts_at: '2027-03-01T14:30:00.000Z',
+  ticket_price: '799.00',
+}
+
+test('an admin creates an event with its first seats', async () => {
+  const { events, fetchFn } = api()
+
+  await events.create({ ...details, total_seats: 120 })
+
+  expect(sent(fetchFn)).toEqual({ path: '/api/events', method: 'POST', body: { ...details, total_seats: 120 } })
+})
+
+test('an admin updates an event', async () => {
+  const { events, fetchFn } = api()
+
+  await events.update('e1', details)
+
+  expect(sent(fetchFn)).toEqual({ path: '/api/events/e1', method: 'PUT', body: details })
+})
+
+test('an admin adds seats', async () => {
+  const { events, fetchFn } = api()
+
+  await events.addSeats('e1', 50)
+
+  expect(sent(fetchFn)).toEqual({ path: '/api/events/e1/add-seats', method: 'POST', body: { seats: 50 } })
+})
+
+test('an admin deletes an event', async () => {
+  const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+  const events = new EventsApi(new HttpClient(new TokenStore(), fetchFn))
+
+  await events.remove('e1')
+
+  expect(fetchFn.mock.calls[0][0]).toBe('/api/events/e1')
+  expect(fetchFn.mock.calls[0][1].method).toBe('DELETE')
+})

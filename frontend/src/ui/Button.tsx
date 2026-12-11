@@ -1,10 +1,11 @@
 import type { ButtonHTMLAttributes } from 'react'
 
-type Tone = 'dark' | 'light'
+type Tone = 'dark' | 'light' | 'danger'
 
 const tones: Record<Tone, string> = {
   dark: 'bg-ink text-paper hover:bg-ink/85',
   light: 'bg-paper text-ink hover:bg-paper/85',
+  danger: 'bg-failed text-paper hover:bg-failed/85',
 }
 
 /** The reference's pill button. */

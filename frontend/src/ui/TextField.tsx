@@ -15,7 +15,7 @@ export function TextField({ label, error, className = '', ...props }: Props) {
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        className="h-12 rounded-full border border-ink/25 px-5 text-base outline-none focus:border-ink aria-invalid:border-failed"
+        className="h-12 rounded-full border border-ink/25 bg-paper px-5 text-base outline-none focus:border-ink aria-invalid:border-failed"
         {...props}
       />
       {error && (

@@ -13,6 +13,9 @@
   --color-confirmed: #2f855a;
   --color-failed: #c53030;
   --color-closed: #8a8a8a;
+  /* Admin console: a light work surface and a near-black sidebar, same lavender accent. */
+  --color-canvas: #f3f3f6;
+  --color-sidebar: #111114;
 
   --font-display: 'Bebas Neue', 'Arial Narrow', sans-serif;
   --font-sans: 'Urbanist Variable', system-ui, sans-serif;
@@ -90,5 +93,39 @@
   [data-reveal] {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* Admin console panels. */
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes drawer {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.animate-fade {
+  animation: fade 0.2s ease-out;
+}
+.animate-drawer {
+  animation: drawer 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.animate-pop {
+  animation: pop 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade,
+  .animate-drawer,
+  .animate-pop {
+    animation: none;
   }
 }

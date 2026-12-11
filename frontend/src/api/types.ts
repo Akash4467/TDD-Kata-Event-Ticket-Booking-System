@@ -60,3 +60,17 @@ export interface Booking {
 }
 
 export type PaymentOutcome = 'success' | 'declined'
+
+/** What an admin edits on an event; prices are decimal strings, times ISO with a timezone. */
+export interface EventInput {
+  code: string
+  name: string
+  venue: string
+  category: Category
+  starts_at: string
+  ticket_price: string
+}
+
+export interface NewEventInput extends EventInput {
+  total_seats: number
+}

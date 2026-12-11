@@ -1,5 +1,5 @@
 import type { HttpClient } from './HttpClient'
-import type { EventDetail, EventFilters, EventSummary } from './types'
+import type { EventDetail, EventFilters, EventInput, EventSummary, NewEventInput } from './types'
 
 export class EventsApi {
   private readonly http: HttpClient
@@ -14,6 +14,24 @@ export class EventsApi {
 
   get(id: string): Promise<EventDetail> {
     return this.http.get<EventDetail>(`/api/events/${id}`)
+  }
+
+  // Admin only: the server answers 403 to anyone else.
+  create(event: NewEventInput): Promise<EventSummary> {
+    return this.http.post<EventSummary>('/api/events', event)
+  }
+
+  update(id: string, event: EventInput): Promise<EventSummary> {
+    return this.http.put<EventSummary>(`/api/events/${id}`, event)
+  }
+
+  addSeats(id: string, seats: number): Promise<EventSummary> {
+    return this.http.post<EventSummary>(`/api/events/${id}/add-seats`, { seats })
+  }
+
+  /** Cancels the event's bookings, then deletes it. */
+  remove(id: string): Promise<void> {
+    return this.http.delete(`/api/events/${id}`)
   }
 
   search(filters: EventFilters): Promise<EventSummary[]> {

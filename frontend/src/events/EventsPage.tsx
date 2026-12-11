@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 import { formatPrice, formatWhen } from '../ui/format'
 import { Reveal } from '../ui/Reveal'
 import { TextField } from '../ui/TextField'
+import { useTitle } from '../ui/useTitle'
 import { photoFor, SEATS_PHOTO, unsplash } from './photos'
 
 const TicketScene = lazy(() => import('../ui/TicketScene'))
@@ -28,6 +29,7 @@ export function EventsPage() {
   const [applied, setApplied] = useState<EventFilters>({})
   const [attempt, setAttempt] = useState(0)
   const [load, setLoad] = useState<Load>({ state: 'loading' })
+  useTitle('Upcoming events')
 
   useEffect(() => {
     let current = true
@@ -109,8 +111,8 @@ export function EventsPage() {
         </Reveal>
       </section>
 
-      <section aria-live="polite">
-        {load.state === 'loading' && <p className="px-6 py-16 text-center font-display text-3xl text-muted">Loading events</p>}
+      <section>
+        {load.state === 'loading' && <p role="status" className="px-6 py-16 text-center font-display text-3xl text-muted">Loading events</p>}
         {load.state === 'failed' && (
           <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
             <p>{load.message}</p>
@@ -118,7 +120,7 @@ export function EventsPage() {
           </div>
         )}
         {load.state === 'ready' && events.length === 0 && (
-          <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
+          <div role="status" className="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
             <p className="font-display text-4xl">
               {hasFilters(applied) ? 'No events match your search.' : 'No upcoming events yet.'}
             </p>

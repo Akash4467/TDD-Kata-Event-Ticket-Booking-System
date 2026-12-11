@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { ApisProvider } from '../api/ApisProvider'
@@ -162,4 +162,11 @@ test('an unknown event says so', async () => {
   renderPage({ events: fakeEventsApi({ get: vi.fn().mockRejectedValue(new ApiError(404, 'Event not found')) }) })
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Event not found')
+})
+
+test('names the browser tab after the event', async () => {
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Rock Night Live', level: 1 })
+  await waitFor(() => expect(document.title).toBe('Rock Night Live · Tickets')) // set in an effect after paint
 })

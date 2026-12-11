@@ -7,6 +7,7 @@ import { photoFor } from '../events/photos'
 import { Button } from '../ui/Button'
 import { formatPrice, formatWhen } from '../ui/format'
 import { Reveal } from '../ui/Reveal'
+import { useTitle } from '../ui/useTitle'
 import { SeatMap } from './SeatMap'
 import { asClock, useSecondsLeft } from './useSecondsLeft'
 
@@ -38,8 +39,9 @@ export function EventPage() {
   useEffect(() => {
     reload()
   }, [reload])
+  useTitle(load.state === 'ready' ? load.event.name : undefined)
 
-  if (load.state === 'loading') return <p className="px-6 py-24 text-center font-display text-3xl text-muted">Loading event</p>
+  if (load.state === 'loading') return <p role="status" className="px-6 py-24 text-center font-display text-3xl text-muted">Loading event</p>
   if (load.state === 'failed')
     return (
       <div role="alert" className="flex flex-col items-center gap-4 px-6 py-24 text-center">
