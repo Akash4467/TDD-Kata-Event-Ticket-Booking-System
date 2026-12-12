@@ -18,6 +18,128 @@ Architecture follows the Ticketmaster system design breakdown, adapted to this k
 
 Payment is a demo: **Pay** confirms the booking, **Simulate a declined card** fails it and frees the seats.
 
+## Architecture
+
+### System design
+
+A modular monolith: one FastAPI app split into layers (router → service → repository) with ports
+(interfaces) between them. Postgres is the source of truth, Redis only holds short-lived seat locks,
+and Elasticsearch only serves search.
+
+```mermaid
+flowchart LR
+    SPA["React + Tailwind SPA"]
+
+    subgraph API["FastAPI application"]
+        direction TB
+        MW["Auth dependency<br/>(JWT decode, role check)"]
+        AUTH["AuthService"]
+        EVT["EventService<br/>(admin: create, update, delete, add seats)"]
+        SRCH["SearchService"]
+        BKG["BookingService<br/>(book, pay, cancel)"]
+        PAY["Demo payment gateway"]
+        MW --> AUTH & EVT & SRCH & BKG
+        BKG --> PAY
+    end
+
+    PG[("PostgreSQL<br/>users, events, seats, bookings")]
+    RD[("Redis<br/>seat locks, 5-minute TTL")]
+    ES[("Elasticsearch<br/>events index")]
+
+    SPA -- "HTTPS, JSON + Bearer JWT" --> MW
+    AUTH --> PG
+    EVT --> PG
+    EVT -- "index / delete after commit" --> ES
+    SRCH -- "full-text, fuzzy, filters" --> ES
+    SRCH -- "live seat counts" --> PG
+    BKG -- "Lua: SET NX on every seat,<br/>all or nothing" --> RD
+    BKG --> PG
+```
+
+- **Layers:** routers only translate HTTP; services hold the use cases; repositories, the seat lock,
+  the search index and the payment gateway are adapters behind ports, injected through constructors
+  from one composition root (`app/container.py`).
+- **Consistency:** booking, payment and cancellation are strongly consistent (Redis lock plus a
+  guarded Postgres update). Search may lag slightly behind the database, but seat counts are always
+  read live from Postgres, so "sold out" is never stale.
+
+The full HLD, UML class diagrams and database schema are in [docs/DESIGN.md](docs/DESIGN.md).
+
+### Seat lock: booking and confirmation
+
+Booking is two steps: **hold** the seats, then **pay**. A hold locks each seat in Redis for
+5 minutes so nobody else can take it while the user pays.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant B as BookingService
+    participant R as Redis (seat locks)
+    participant DB as Postgres
+
+    Note over U,DB: 1. Hold the seats
+    U->>B: POST /api/events/{id}/book {tickets, seat_ids?}
+    B->>DB: free expired holds, check event not started, check ticket count
+    B->>DB: chosen seats, or pick the best free seats
+    B->>R: Lua script: SET lock:seat:{id} NX PX 300000 for every seat
+    alt any seat already locked
+        R-->>B: fail (script deletes the locks it just set)
+        B-->>U: 409 seat unavailable
+    else all seats locked
+        R-->>B: ok
+        B->>DB: INSERT booking (pending)<br/>UPDATE seats SET status='pending'<br/>WHERE id IN (...) AND status='available'
+        alt rows updated ≠ tickets (Redis lost a lock)
+            B->>R: release the locks
+            B-->>U: 409 seat unavailable
+        else
+            B->>DB: COMMIT
+            B-->>U: 201 pending booking, hold_expires_at
+        end
+    end
+
+    Note over U,DB: 2. Pay within 5 minutes
+    U->>B: POST /api/bookings/{id}/pay {outcome}
+    alt already confirmed or failed
+        B-->>U: 200 same booking (idempotent, no second charge)
+    else hold expired
+        B-->>U: 409 hold expired (seats already back to available)
+    else success
+        B->>DB: seats → booked, booking → confirmed, COMMIT
+        B->>R: release locks (compare-and-delete)
+        B-->>U: 200 confirmed
+    else declined
+        B->>DB: seats → available, booking → failed, COMMIT
+        B->>R: release locks (compare-and-delete)
+        B-->>U: 200 failed
+    end
+```
+
+- **All or nothing:** one Lua script locks every seat of the booking atomically. If any seat is taken,
+  it rolls back the locks it set, so a user never holds half a booking.
+- **Two guards:** Redis rejects most collisions fast; the guarded `UPDATE ... WHERE status='available'`
+  is the real double-booking guard if a lock is ever lost. The concurrency test (10 threads, one seat)
+  proves exactly one wins, with and without Redis.
+- **Safe release:** the lock value is the booking id, and release is a Lua compare-and-delete, so one
+  booking can never release another booking's lock.
+- **Expiry:** if the user never pays, the Redis key expires by itself and the booking is marked
+  `expired` (seats back to `available`) the next time anyone books, pays or reads bookings.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> pending : hold (seats locked)
+    pending --> confirmed : pay success
+    pending --> failed : pay declined
+    pending --> expired : 5-minute hold passed
+    confirmed --> cancelled : owner cancels before the event
+    pending --> cancelled : admin deletes event
+    confirmed --> cancelled : admin deletes event
+```
+
+Booking states. A seat follows the same path: `available` → `pending` (held) → `booked` (paid), and
+back to `available` when a hold is declined, expires or a booking is cancelled.
+
 ## Tech stack
 
 - **Backend:** Python 3.12, FastAPI, PostgreSQL, Redis, Elasticsearch (managed with `uv`)
@@ -160,49 +282,3 @@ From the live site.
 | ![Seat map](docs/screenshots/05-seat-map.jpg) Pick seats (or let it pick the best free ones) | ![Hold](docs/screenshots/06-seat-hold.jpg) Seats held for 5 minutes while you pay |
 | ![Confirmed](docs/screenshots/07-confirmed.jpg) Payment confirmed | ![My bookings](docs/screenshots/08-my-bookings.jpg) My bookings, with Cancel |
 | ![Admin dashboard](docs/screenshots/09-admin-dashboard.jpg) Admin dashboard | ![Admin events](docs/screenshots/10-admin-events.jpg) Admin: add, edit, delete events and add seats |
-
-## My AI Usage
-
-### Tools
-
-- **Claude Code** (Anthropic, Claude Opus model) in the Claude desktop app: the main tool for the
-  whole project, from design to deployment.
-- **Claude in Chrome** (browser extension): used once, to fill in the AWS support case asking to
-  enable CloudFront on the account.
-- **Claude Code skills** installed in the project: `frontend-design` (design plan and self-critique
-  before each frontend chunk) and `charles-hero-effects` (layered hero effects).
-
-The complete, unedited chat history is in [prompts/](prompts/).
-
-### How I used it
-
-- **Design first, no code.** I gave Claude the assessment PDF and the Hello Interview Ticketmaster
-  breakdown and asked it to discuss the design before writing anything. We agreed the stack, seat
-  model, Redis seat locks with a 5-minute hold, booking states and admin rules, and I had it write
-  my working rules into [CLAUDE.md](CLAUDE.md) (strict OOP and SOLID, TDD, small chunks, tests after
-  every integration, one Conventional Commit per chunk) so it followed them for the whole project.
-  It also drew the HLD and UML in [docs/DESIGN.md](docs/DESIGN.md) for me to review.
-- **TDD in chunks.** Each chunk (auth, events, search, booking, payment, cancel, admin, each frontend
-  page, infra) went red-green-refactor: Claude wrote the failing tests, then the code, ran the whole
-  suite and listed the test files. I reviewed each chunk, asked for changes, and made every commit
-  myself with Claude as co-author.
-- **Frontend design.** I gave a Dribbble reference for the visual style; Claude used the
-  frontend-design skill to plan, build and critique the pages, and I steered the details.
-- **Infrastructure and deployment.** Claude wrote the OpenTofu modules and their tests, the Docker
-  images and the GitHub Actions workflows. I ran `aws configure` and approved every `tofu apply`
-  and `tofu destroy` before it ran.
-- **Debugging.** Claude diagnosed real problems along the way: GitHub's OIDC subject format that
-  broke the deploy role, the CloudFront account block, a free-tier instance type refusal, a
-  security group replacement deadlock, Docker Desktop failing on Windows, and the demo events being
-  seeded at midnight instead of in the evening.
-
-### Reflection
-
-AI made me much faster, especially on boilerplate, test cases and infrastructure I'd otherwise have
-had to look up line by line. Setting the rules up front mattered most: with CLAUDE.md in place,
-the work stayed test-first, layered and reviewable in small chunks instead of arriving as one big
-generated blob. It wasn't hands-off. I had to make the design calls (seat holds, what happens
-to bookings when an event is deleted, Caddy instead of CloudFront under a deadline) and check what
-it produced, and a few of its first answers were wrong until we looked at the actual error. Used
-like a pair programmer whose work I review, it let me deliver a tested, deployed, full-stack
-system in a few days.
