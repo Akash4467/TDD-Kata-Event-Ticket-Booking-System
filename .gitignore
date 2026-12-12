@@ -35,3 +35,6 @@ Thumbs.db
 
 # Temporary SSM payload written by deploy/ssm-deploy.sh
 deploy/.ssm-command.json
+
+# Strings scripts/export_prompts.py redacts (they are the secrets themselves)
+scripts/redactions.local.txt

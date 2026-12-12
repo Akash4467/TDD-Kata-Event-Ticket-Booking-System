@@ -98,23 +98,27 @@ hellointerview Ticketmaster breakdown, adapted to the kata (see "Design" below).
   - `claude-code-setup`: changes `.claude/settings.json`; run it only when the user asks.
 - Where the reference and a skill disagree, the reference wins.
 
-## Deployment (agreed: Option A, single EC2)
+## Deployment (agreed: Option A, single EC2, Caddy instead of CloudFront)
 
 - **IaC:** OpenTofu in `infra/` (modules + `dev.tfvars`), state in S3 with native lockfile.
-- **Region:** `ap-south-1` (Mumbai). **Address:** default `*.cloudfront.net`, no custom domain.
-- **CI/CD:** GitHub Actions. On push/PR: run tests (services as containers). On push to `main`:
-  build the backend image → push to ECR → deploy to EC2 via SSM Run Command (docker compose pull
-  + up + migrations); build SPA → sync to S3 → CloudFront invalidation. AWS access through a GitHub
-  OIDC role created by OpenTofu, no stored keys.
-- **Shape:** CloudFront (HTTPS, `*.cloudfront.net`) → `/*` S3 bucket (built SPA), `/api/*` → one
-  EC2 t3.medium running the same docker-compose (FastAPI, Postgres, Redis, Elasticsearch).
-  Same origin, so no CORS.
-- Secrets in SSM Parameter Store, not in the repo. EC2 security group allows only CloudFront
-  (managed prefix list) on the API port; SSH via SSM Session Manager, no open port 22.
+- **Region:** `ap-south-1` (Mumbai). **Address:** the Elastic IP via sslip.io
+  (`35-154-17-18.sslip.io`), no custom domain.
+- **CI/CD:** GitHub Actions. On push/PR: run tests (services as containers) and `tofu test`. After CI
+  passes on `main`: build the API image and the web image (Caddy + built SPA) → push to ECR → deploy
+  to EC2 via SSM Run Command (`deploy/deploy.sh`: docker compose pull + up; migrations run on API
+  start) → smoke-test `/api/health`. AWS access through a GitHub OIDC role created by OpenTofu, no
+  stored keys.
+- **Shape:** one EC2 c7i-flex.large (free-tier eligible) running `deploy/docker-compose.prod.yml`:
+  Caddy (HTTPS with Let's Encrypt, serves the SPA, proxies `/api/*`), FastAPI, Postgres, Redis,
+  Elasticsearch. Same origin, so no CORS.
+- **Why not CloudFront:** AWS blocks CloudFront until the account is verified (support case still
+  open at the deadline), so the user chose Caddy. Trade-off: no CDN, ports 80/443 open to the internet.
+- Secrets in SSM Parameter Store, not in the repo. Security group allows only 80/443; SSH via SSM
+  Session Manager, no open port 22.
 - Infra is the **last chunk**, after backend and frontend.
 - The user handles AWS credentials. `tofu plan` is fine to run; **always ask before
   `tofu apply` or `tofu destroy`**.
-- README explains Option B (ECS Fargate + RDS + ElastiCache + OpenSearch) as the scaling path.
+- README explains Option B (ECS Fargate + RDS + ElastiCache + OpenSearch, CloudFront in front) as the scaling path.
 
 ## Deliverables to remember
 

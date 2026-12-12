@@ -68,42 +68,53 @@ Tests run against the same Postgres, Redis and Elasticsearch containers, using s
 
 ```mermaid
 flowchart LR
-    User["Browser"] -- HTTPS --> CF["CloudFront<br/>*.cloudfront.net"]
-    CF -- "/* (OAC)" --> S3[("S3 bucket<br/>built React SPA")]
-    CF -- "/api/* (HTTP :8000)" --> EC2
+    User["Browser"] -- "HTTPS<br/>35-154-17-18.sslip.io" --> EIP["Elastic IP"]
 
-    subgraph VPC["VPC (public subnet)"]
-        subgraph EC2["EC2 t3.medium (Docker)"]
+    subgraph VPC["VPC (public subnet), security group: 80/443 only"]
+        subgraph EC2["EC2 c7i-flex.large (docker compose)"]
+            CADDY["Caddy<br/>Let's Encrypt, SPA files"]
             BE["FastAPI / uvicorn"]
             PG[("Postgres")]
             RD[("Redis")]
             ES[("Elasticsearch")]
+            CADDY -- "/api/*" --> BE
             BE --> PG & RD & ES
         end
     end
+    EIP --> CADDY
 
-    SSM["SSM Parameter Store<br/>DB password, JWT secret"] -. read at boot .-> EC2
+    SSM["SSM Parameter Store<br/>DB password, JWT secret"] -. read at deploy .-> EC2
+    ECR[("ECR<br/>tickets-api, tickets-web")] -. images .-> EC2
     Admin["You"] -. "SSM Session Manager<br/>(no SSH port)" .-> EC2
     State[("S3: OpenTofu state<br/>+ lockfile")]
 ```
 
-Region **ap-south-1 (Mumbai)**; live link is the default `*.cloudfront.net` address.
+Region **ap-south-1 (Mumbai)**. The live address is the Elastic IP through sslip.io, and Caddy gets
+its certificate from Let's Encrypt, so no domain is needed.
+
+**Why Caddy and not CloudFront.** The first version of this design put CloudFront in front (SPA from
+S3, `/api/*` to EC2, with the API port open only to CloudFront's prefix list). AWS blocks CloudFront
+on new accounts until they are verified, and that case was still open at the deadline. Caddy on the
+host does the same jobs: HTTPS, one origin for the SPA and the API, compression and cache headers.
+The cost: no CDN edge caching, and ports 80/443 are open to the internet.
 
 ### 1.4 CI/CD (GitHub Actions)
 
 ```mermaid
 flowchart LR
-    Push["push / PR"] --> T["test job<br/>uv + pytest<br/>(postgres, redis, ES service containers)<br/>+ frontend tests"]
-    T -- "main only" --> OIDC["assume AWS role<br/>via GitHub OIDC"]
-    OIDC --> IMG["build backend image<br/>push to ECR"]
-    OIDC --> WEB["build SPA<br/>sync to S3<br/>CloudFront invalidation"]
-    IMG --> DEP["SSM Run Command on EC2:<br/>compose pull + up,<br/>alembic upgrade head"]
+    Push["push / PR"] --> T["CI<br/>backend: pytest with postgres, redis, ES<br/>frontend: vitest<br/>infra: tofu fmt, validate, test"]
+    T -- "passed on main" --> OIDC["Deploy: assume AWS role<br/>via GitHub OIDC"]
+    OIDC --> IMG["build API image and<br/>web image (Caddy + SPA)<br/>push to ECR"]
+    IMG --> DEP["SSM Run Command on EC2:<br/>.env from SSM, compose pull + up --wait<br/>(alembic upgrade head on API start)"]
+    DEP --> SMOKE["smoke test<br/>GET /api/health"]
 ```
 
-No AWS keys are stored in GitHub. The OIDC role, ECR repository and IAM permissions are created by OpenTofu.
+No AWS keys are stored in GitHub. The OIDC role (trusted only for `main`), ECR repositories and IAM
+permissions are created by OpenTofu.
 
-- The security group allows port 8000 **only from CloudFront's managed prefix list**, so the API can't be reached directly.
-- Data sits on the instance's EBS volume. That's acceptable for a demo; the scaling path is ECS Fargate with RDS, ElastiCache and OpenSearch (README).
+- The API container publishes no port; only Caddy listens, on 80 and 443.
+- Data sits on the instance's EBS volume. That's acceptable for a demo; the scaling path is ECS
+  Fargate with RDS, ElastiCache, OpenSearch and CloudFront in front (README).
 
 ### 1.5 API surface
 
@@ -794,8 +805,9 @@ backend/
     unit/            # domain + services with fakes
     integration/     # adapters against real Postgres/Redis/ES
     api/             # end-to-end HTTP tests
-frontend/
-infra/               # OpenTofu: modules (network, frontend, backend, ci), dev.tfvars
+frontend/            # React SPA; Dockerfile + Caddyfile build the web image
+infra/               # OpenTofu: bootstrap (state bucket), modules (network, backend, ci), tests, dev.tfvars
+deploy/              # docker-compose.prod.yml, deploy.sh (runs on EC2), ssm-deploy.sh
 .github/workflows/   # ci.yml (tests), deploy.yml (main → AWS)
 docker-compose.yml
 ```
@@ -809,5 +821,5 @@ docker-compose.yml
 3. **Updating `starts_at` or `ticket_price`:** existing bookings keep their price snapshot.
 4. **Admin creation:** CLI seed command `uv run python -m app.cli create-admin`.
 5. **Hold TTL:** 5 minutes (Redis `EX 300`, `hold_expires_at = booked_at + 5 min`).
-6. **AWS:** region `ap-south-1`, default `*.cloudfront.net` address, deploys through GitHub Actions with OIDC.
+6. **AWS:** region `ap-south-1`, one EC2 host with Caddy at `35-154-17-18.sslip.io` (CloudFront was blocked on the account), deploys through GitHub Actions with OIDC.
 7. **Tooling:** Python 3.12 with `uv`.
