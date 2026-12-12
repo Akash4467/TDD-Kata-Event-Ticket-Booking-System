@@ -32,3 +32,6 @@ Thumbs.db
 # Local Claude settings and downloaded third-party skills (each user installs their own)
 .claude/settings.local.json
 .claude/skills/
+
+# Temporary SSM payload written by deploy/ssm-deploy.sh
+deploy/.ssm-command.json

@@ -20,10 +20,5 @@ variable "github_repo" {
 variable "instance_type" {
   description = "Runs the API, Postgres, Redis and Elasticsearch together, so it needs about 4 GB of RAM."
   type        = string
-  default     = "t3.medium"
-}
-
-variable "api_port" {
-  type    = number
-  default = 8000
+  default     = "c7i-flex.large"
 }

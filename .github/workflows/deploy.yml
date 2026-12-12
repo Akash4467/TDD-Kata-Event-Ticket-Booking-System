@@ -1,0 +1,68 @@
+name: Deploy
+
+# After CI passes on main (or by hand): build both images, push them to ECR, and roll them out on
+# the EC2 host through SSM. AWS access is a short-lived OIDC role session; no keys are stored.
+# Repository variables (Settings > Secrets and variables > Actions > Variables), from `tofu output`:
+#   AWS_REGION, DEPLOY_ROLE_ARN, API_REPOSITORY_URL, WEB_REPOSITORY_URL, INSTANCE_ID,
+#   PARAMETERS_PATH, SITE_HOST
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # OIDC token for the AWS role
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false # never interrupt a rollout halfway
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    # No `environment:` here: it would change the OIDC subject the deploy role trusts (main only).
+    env:
+      API_IMAGE: ${{ vars.API_REPOSITORY_URL }}:${{ github.event.workflow_run.head_sha || github.sha }}
+      WEB_IMAGE: ${{ vars.WEB_REPOSITORY_URL }}:${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }} # deploy exactly what CI tested
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the API image
+        run: |
+          docker build -t "$API_IMAGE" backend
+          docker push "$API_IMAGE"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build and push the web image (Caddy + SPA)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          docker build -t "$WEB_IMAGE" .
+          docker push "$WEB_IMAGE"
+
+      - name: Roll out on the host
+        run: >-
+          bash deploy/ssm-deploy.sh "${{ vars.INSTANCE_ID }}" "${{ vars.AWS_REGION }}"
+          "${{ vars.PARAMETERS_PATH }}" "$API_IMAGE" "$WEB_IMAGE" "${{ vars.SITE_HOST }}"
+
+      - name: Smoke test
+        run: curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://${{ vars.SITE_HOST }}/api/health"

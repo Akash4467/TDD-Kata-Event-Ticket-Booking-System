@@ -1,5 +1,5 @@
-# The role GitHub Actions assumes (OIDC, no stored keys) to deploy: push the API image, run the
-# deploy on the host through SSM, upload the SPA and invalidate CloudFront. Nothing else.
+# The role GitHub Actions assumes (OIDC, no stored keys) to deploy: push the images and run the
+# deploy on the host through SSM. Nothing else.
 variable "name" {
   type = string
 }
@@ -8,23 +8,11 @@ variable "github_repo" {
   type = string
 }
 
-variable "ecr_repository_arn" {
-  type = string
+variable "ecr_repository_arns" {
+  type = list(string)
 }
 
 variable "instance_arn" {
-  type = string
-}
-
-variable "web_bucket_arn" {
-  type = string
-}
-
-variable "distribution_arn" {
-  type = string
-}
-
-variable "deploy_parameters_path" {
   type = string
 }
 
@@ -34,9 +22,11 @@ locals {
 
 data "aws_region" "current" {}
 
-# shortcut: reuses the account's existing GitHub OIDC provider (one per account is allowed); create an aws_iam_openid_connect_provider here in an account without one.
-data "aws_iam_openid_connect_provider" "github" {
-  url = "https://token.actions.githubusercontent.com"
+# One per account: if the account already has GitHub's provider, import it first:
+#   tofu import module.ci.aws_iam_openid_connect_provider.github arn:aws:iam::<ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com
+resource "aws_iam_openid_connect_provider" "github" {
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -44,7 +34,7 @@ data "aws_iam_policy_document" "trust" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
-      identifiers = [data.aws_iam_openid_connect_provider.github.arn]
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
     }
     condition {
       test     = "StringEquals"
@@ -77,22 +67,7 @@ data "aws_iam_policy_document" "deploy" {
       "ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:CompleteLayerUpload",
       "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:UploadLayerPart",
     ]
-    resources = [var.ecr_repository_arn]
-  }
-  statement {
-    sid       = "SpaList"
-    actions   = ["s3:ListBucket"]
-    resources = [var.web_bucket_arn]
-  }
-  statement {
-    sid       = "SpaSync"
-    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    resources = ["${var.web_bucket_arn}/*"]
-  }
-  statement {
-    sid       = "Invalidate"
-    actions   = ["cloudfront:CreateInvalidation"]
-    resources = [var.distribution_arn]
+    resources = var.ecr_repository_arns
   }
   statement {
     sid     = "RunDeployOnHost"

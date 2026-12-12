@@ -1,5 +1,6 @@
-# The API host: one EC2 instance running the docker-compose stack (FastAPI, Postgres, Redis,
-# Elasticsearch), its image repository, and its secrets in SSM Parameter Store.
+# The app host: one EC2 instance running the docker-compose stack (Caddy serving the SPA and
+# proxying /api, FastAPI, Postgres, Redis, Elasticsearch), its image repositories, and its secrets
+# in SSM Parameter Store. Caddy gets a Let's Encrypt certificate for <elastic-ip>.sslip.io.
 variable "name" {
   type = string
 }
@@ -14,10 +15,6 @@ variable "subnet_id" {
 
 variable "instance_type" {
   type = string
-}
-
-variable "api_port" {
-  type = number
 }
 
 variable "volume_size_gb" {
@@ -43,8 +40,18 @@ resource "aws_ecr_repository" "api" {
   }
 }
 
-resource "aws_ecr_lifecycle_policy" "api" {
-  repository = aws_ecr_repository.api.name
+resource "aws_ecr_repository" "web" {
+  name                 = "${var.name}-web" # Caddy + the built SPA
+  image_tag_mutability = "MUTABLE"
+  force_delete         = true
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_ecr_lifecycle_policy" "images" {
+  for_each   = { api = aws_ecr_repository.api.name, web = aws_ecr_repository.web.name }
+  repository = each.value
   policy = jsonencode({
     rules = [{
       rulePriority = 1
@@ -82,21 +89,30 @@ resource "aws_ssm_parameter" "postgres_password" {
 
 # --- Network access ---------------------------------------------------------------------------
 
-data "aws_ec2_managed_prefix_list" "cloudfront" {
-  name = "com.amazonaws.global.cloudfront.origin-facing"
-}
-
+# shortcut: the host is public on 80/443 (no CDN in front, the account could not use CloudFront); put CloudFront or an ALB in front for production.
 resource "aws_security_group" "api" {
-  name        = "${var.name}-api"
-  description = "API port from CloudFront only; no SSH (Session Manager instead)"
+  name_prefix = "${var.name}-web-" # a prefix lets a replacement group exist next to the old one
+  description = "HTTP and HTTPS to Caddy only; no SSH (Session Manager instead)"
   vpc_id      = var.vpc_id
 
   ingress {
-    description     = "API from CloudFront"
-    from_port       = var.api_port
-    to_port         = var.api_port
-    protocol        = "tcp"
-    prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]
+    description = "HTTP: certificate challenge and redirect to HTTPS"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    description = "HTTPS"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  lifecycle {
+    create_before_destroy = true # move the host to the new group before deleting the old one
   }
 
   egress {
@@ -192,8 +208,9 @@ resource "aws_eip" "api" {
   tags     = { Name = "${var.name}-api" }
 }
 
-output "public_dns" {
-  value = aws_eip.api.public_dns
+output "site_host" {
+  description = "sslip.io resolves 13-233-10-20.sslip.io to 13.233.10.20: a free name Let's Encrypt will certify."
+  value       = "${replace(aws_eip.api.public_ip, ".", "-")}.sslip.io"
 }
 
 output "instance_id" {
@@ -210,6 +227,14 @@ output "ecr_repository_url" {
 
 output "ecr_repository_arn" {
   value = aws_ecr_repository.api.arn
+}
+
+output "web_repository_url" {
+  value = aws_ecr_repository.web.repository_url
+}
+
+output "web_repository_arn" {
+  value = aws_ecr_repository.web.arn
 }
 
 output "parameters_path" {

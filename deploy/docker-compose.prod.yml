@@ -1,7 +1,22 @@
-# Production stack on the single EC2 host (Option A). The deploy job writes `.env` next to this
-# file from SSM Parameter Store: API_IMAGE, POSTGRES_PASSWORD, JWT_SECRET. Only the API port is
-# published; the security group lets just CloudFront reach it.
+# Production stack on the single EC2 host. deploy.sh writes `.env` next to this file from SSM
+# Parameter Store and the deploy inputs: API_IMAGE, WEB_IMAGE, SITE_HOST, POSTGRES_PASSWORD,
+# JWT_SECRET. Only Caddy is published (80/443); everything else stays on the compose network.
 services:
+  web:
+    image: ${WEB_IMAGE:?set WEB_IMAGE}
+    restart: unless-stopped
+    environment:
+      SITE_HOST: ${SITE_HOST:?set SITE_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - caddy-data:/data # the certificate: kept across deploys so Let's Encrypt isn't asked again
+      - caddy-config:/config
+    depends_on:
+      api: { condition: service_healthy }
+
   api:
     image: ${API_IMAGE:?set API_IMAGE}
     restart: unless-stopped
@@ -10,8 +25,6 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       REDIS_URL: redis://redis:6379/0
       ELASTICSEARCH_URL: http://elasticsearch:9200
-    ports:
-      - "8000:8000"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -57,5 +70,7 @@ services:
       retries: 30
 
 volumes:
+  caddy-data:
+  caddy-config:
   postgres-data:
   es-data:
