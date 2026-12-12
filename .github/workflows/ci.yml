@@ -96,3 +96,26 @@ jobs:
           tofu init -backend=false -input=false
           tofu validate
           tofu test
+
+  deploy-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production compose file resolves (two API replicas, only api-1 migrates)
+        env:
+          API_IMAGE: api:test
+          WEB_IMAGE: web:test
+          SITE_HOST: localhost
+          POSTGRES_PASSWORD: ci-only
+          JWT_SECRET: ci-only-secret-0123456789abcdef0123456789
+        run: |
+          docker compose -f deploy/docker-compose.prod.yml config --format json > compose.json
+          jq -e '.services | has("api-1") and has("api-2") and (has("api") | not)' compose.json
+          jq -e '.services["api-1"].environment.RUN_MIGRATIONS == null and .services["api-2"].environment.RUN_MIGRATIONS == "0"' compose.json
+          jq -e '.services["api-2"].depends_on["api-1"].condition == "service_healthy"' compose.json
+          jq -e '.services.web.depends_on | has("api-1") and has("api-2")' compose.json
+      - name: Caddyfile is valid and load-balances both replicas
+        run: |
+          grep -q 'reverse_proxy api-1:8000 api-2:8000' frontend/Caddyfile
+          docker run --rm -e SITE_HOST=localhost -v "$PWD/frontend/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

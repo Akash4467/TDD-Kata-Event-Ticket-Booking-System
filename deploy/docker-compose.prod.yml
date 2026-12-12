@@ -1,6 +1,21 @@
 # Production stack on the single EC2 host. deploy.sh writes `.env` next to this file from SSM
 # Parameter Store and the deploy inputs: API_IMAGE, WEB_IMAGE, SITE_HOST, POSTGRES_PASSWORD,
 # JWT_SECRET. Only Caddy is published (80/443); everything else stays on the compose network.
+# Caddy load-balances /api across two API replicas (api-1, api-2) with health checks.
+
+x-api: &api
+  image: ${API_IMAGE:?set API_IMAGE}
+  restart: unless-stopped
+  environment: &api-env
+    DATABASE_URL: postgresql+psycopg://tickets:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/tickets
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+    REDIS_URL: redis://redis:6379/0
+    ELASTICSEARCH_URL: http://elasticsearch:9200
+  depends_on: &api-deps
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    elasticsearch: { condition: service_healthy }
+
 services:
   web:
     image: ${WEB_IMAGE:?set WEB_IMAGE}
@@ -15,20 +30,21 @@ services:
       - caddy-data:/data # the certificate: kept across deploys so Let's Encrypt isn't asked again
       - caddy-config:/config
     depends_on:
-      api: { condition: service_healthy }
+      api-1: { condition: service_healthy }
+      api-2: { condition: service_healthy }
 
-  api:
-    image: ${API_IMAGE:?set API_IMAGE}
-    restart: unless-stopped
+  # Stateless replicas: JWT auth, seat locks in Redis, data in Postgres, so any replica can serve any request.
+  api-1:
+    <<: *api # runs the database migrations on start
+
+  api-2:
+    <<: *api
     environment:
-      DATABASE_URL: postgresql+psycopg://tickets:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/tickets
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
-      REDIS_URL: redis://redis:6379/0
-      ELASTICSEARCH_URL: http://elasticsearch:9200
+      <<: *api-env
+      RUN_MIGRATIONS: "0"
     depends_on:
-      postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      elasticsearch: { condition: service_healthy }
+      <<: *api-deps
+      api-1: { condition: service_healthy } # starts after api-1 has migrated the database
 
   postgres:
     image: postgres:16-alpine

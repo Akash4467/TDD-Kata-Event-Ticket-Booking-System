@@ -84,7 +84,9 @@ export function AdminEventsPage() {
             <p className="p-8 text-center text-sm text-muted">{events.length ? 'No events match that filter.' : 'No upcoming events yet.'}</p>
           )}
           {shown.length > 0 && (
-            <div className="overflow-x-auto">
+            <div role="region" aria-label="Events table" tabIndex={0} className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-ink">
+              {/* relative: the sr-only header text is absolutely positioned and would otherwise escape
+                  this scroll box and widen the whole page on phones. */}
               <table className="w-full min-w-[46rem] text-left text-sm">
                 <thead className="bg-canvas text-xs uppercase tracking-wider text-muted">
                   <tr>

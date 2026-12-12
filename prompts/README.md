@@ -13,6 +13,7 @@ in order.
 | `claude-code/89b63974-….jsonl` | The same opening discussion, continued to the HLD and UML diagrams (docs/DESIGN.md) |
 | `claude-code/ba0d3797-….jsonl` | The main build session: design, then every backend and frontend chunk test-first, AWS infrastructure and the first deploys |
 | `claude-code/13afccb7-….jsonl` | Continuation of the main session: demo admin, OpenTofu stack, moving to a new AWS account, Caddy instead of CloudFront, GitHub Actions deploys, and this submission |
+| `claude-code/6c26daf6-….jsonl` | The same session after it was rewound to an earlier point: README architecture diagrams, final submission checks |
 
 Some sessions start with the same first messages: the tool saved a new file whenever a conversation
 was resumed or rewound to an earlier point. Each file is kept whole.

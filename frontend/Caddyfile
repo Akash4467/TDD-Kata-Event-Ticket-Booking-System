@@ -1,10 +1,18 @@
 # Production web server: HTTPS (automatic Let's Encrypt certificate for SITE_HOST), the built SPA,
-# and /api proxied to the FastAPI container. One origin, so the browser needs no CORS.
+# and /api load-balanced across the FastAPI replicas. One origin, so the browser needs no CORS.
 {$SITE_HOST} {
 	encode zstd gzip
 
+	# Load balancer: round robin across the API replicas. Active health checks take a failing replica
+	# out of rotation; a request that cannot reach one replica is retried on the other for up to 5 s.
 	handle /api/* {
-		reverse_proxy api:8000
+		reverse_proxy api-1:8000 api-2:8000 {
+			lb_policy round_robin
+			lb_try_duration 5s
+			health_uri /api/health
+			health_interval 10s
+			health_timeout 3s
+		}
 	}
 
 	handle {

@@ -72,13 +72,14 @@ flowchart LR
 
     subgraph VPC["VPC (public subnet), security group: 80/443 only"]
         subgraph EC2["EC2 c7i-flex.large (docker compose)"]
-            CADDY["Caddy<br/>Let's Encrypt, SPA files"]
-            BE["FastAPI / uvicorn"]
+            CADDY["Caddy<br/>Let's Encrypt, SPA files,<br/>load balancer"]
+            BE1["api-1: FastAPI<br/>(runs migrations)"]
+            BE2["api-2: FastAPI"]
             PG[("Postgres")]
             RD[("Redis")]
             ES[("Elasticsearch")]
-            CADDY -- "/api/*" --> BE
-            BE --> PG & RD & ES
+            CADDY -- "/api/* round robin,<br/>health checks" --> BE1 & BE2
+            BE1 & BE2 --> PG & RD & ES
         end
     end
     EIP --> CADDY
@@ -88,6 +89,10 @@ flowchart LR
     Admin["You"] -. "SSM Session Manager<br/>(no SSH port)" .-> EC2
     State[("S3: OpenTofu state<br/>+ lockfile")]
 ```
+
+Caddy load-balances `/api/*` across two stateless API replicas, with active health checks on
+`/api/health`. Seat locks live in Redis and the guarded seat update in Postgres, so the replicas need no
+shared memory and can't double-book. Only `api-1` migrates the database; `api-2` waits for it.
 
 Region **ap-south-1 (Mumbai)**. The live address is the Elastic IP through sslip.io, and Caddy gets
 its certificate from Let's Encrypt, so no domain is needed.
@@ -112,7 +117,7 @@ flowchart LR
 No AWS keys are stored in GitHub. The OIDC role (trusted only for `main`), ECR repositories and IAM
 permissions are created by OpenTofu.
 
-- The API container publishes no port; only Caddy listens, on 80 and 443.
+- The API containers publish no port; only Caddy listens, on 80 and 443.
 - Data sits on the instance's EBS volume. That's acceptable for a demo; the scaling path is ECS
   Fargate with RDS, ElastiCache, OpenSearch and CloudFront in front (README).
 

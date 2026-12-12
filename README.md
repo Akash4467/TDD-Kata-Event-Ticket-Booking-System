@@ -144,7 +144,7 @@ back to `available` when a hold is declined, expires or a booking is cancelled.
 
 - **Backend:** Python 3.12, FastAPI, PostgreSQL, Redis, Elasticsearch (managed with `uv`)
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS 4, React Router (tests: Vitest + Testing Library)
-- **Infra:** docker-compose locally; AWS (one EC2 host running Caddy and docker compose, ECR, SSM) with OpenTofu; GitHub Actions for CI and deploys
+- **Infra:** docker-compose locally; AWS (one EC2 host running docker compose, Caddy as HTTPS proxy and load balancer, ECR, SSM) with OpenTofu; GitHub Actions for CI and deploys
 
 ## Running locally
 
@@ -205,14 +205,14 @@ Latest run (GitHub Actions CI, every suite green):
 | Suite | Result |
 |---|---|
 | Backend (pytest, real Postgres/Redis/Elasticsearch) | **285 passed**, **99% line coverage** (1564 statements, 15 missed) |
-| Frontend (Vitest + Testing Library) | **94 passed** in 16 test files |
+| Frontend (Vitest + Testing Library) | **95 passed** in 16 test files |
 | Infrastructure (`tofu test`, mocked AWS provider) | **3 passed** |
 
 ```
 ============================= 285 passed in 22.73s =============================
 TOTAL                                     1564     15    99%
  Test Files  16 passed (16)
-      Tests  94 passed (94)
+      Tests  95 passed (95)
 Success! 3 passed, 0 failed.
 ```
 
@@ -228,13 +228,23 @@ Success! 3 passed, 0 failed.
 ## Deployment
 
 The live site runs on **one EC2 host** (c7i-flex.large, Mumbai) with the same docker compose stack
-as local development: Caddy, FastAPI, Postgres, Redis and Elasticsearch
+as local development: Caddy, two FastAPI replicas, Postgres, Redis and Elasticsearch
 ([deploy/docker-compose.prod.yml](deploy/docker-compose.prod.yml)).
 
 ```
-browser ──HTTPS──▶ Caddy (EC2, Let's Encrypt) ──▶ /api/*  FastAPI ──▶ Postgres, Redis, Elasticsearch
-                                              └─▶ /*      built React SPA
+                                                     ┌─▶ api-1 (FastAPI) ─┐
+browser ──HTTPS──▶ Caddy (EC2, Let's Encrypt) ─/api/*┤    round robin     ├─▶ Postgres, Redis, Elasticsearch
+                   load balancer              │      └─▶ api-2 (FastAPI) ─┘
+                                              └─/*──▶ built React SPA
 ```
+
+- **Load balancer:** Caddy spreads `/api/*` across two API replicas (round robin), checks
+  `/api/health` every 10 s and takes a failing replica out of rotation; a request that can't reach one
+  replica is retried on the other. The replicas are stateless (JWT auth, seat locks in Redis, data in
+  Postgres), so either can serve any request and two of them can't double-book a seat. Only `api-1`
+  runs the database migrations (`RUN_MIGRATIONS=0` on `api-2`, which starts after `api-1` is healthy).
+  Both replicas share one host, so this gives failover and room for rolling restarts rather than
+  more capacity; real scale-out is Option B below.
 
 - **Infrastructure as code:** OpenTofu in [infra/](infra/): VPC, security group (80/443 only, no SSH),
   EC2 with an Elastic IP, ECR repositories, SSM parameters for secrets, and a GitHub OIDC role.

@@ -41,6 +41,16 @@ test('shows events in a table with their actions', async () => {
   for (const action of ['Edit', 'Add seats', 'Delete']) expect(within(row).getByRole('button', { name: new RegExp(`^${action}`) })).toBeInTheDocument()
 })
 
+test('puts the wide table in its own keyboard-scrollable region, so phones scroll the table and not the page', async () => {
+  renderPage()
+  await rowOf('Rock Night Live')
+
+  const region = screen.getByRole('region', { name: 'Events table' })
+  expect(region).toHaveAttribute('tabindex', '0')
+  expect(region).toHaveClass('overflow-x-auto', 'relative') // relative: keeps the sr-only header text inside the scroll box
+  expect(within(region).getByRole('table')).toBeInTheDocument()
+})
+
 test('filters the table by name, code or venue', async () => {
   renderPage(fakeEventsApi({ upcoming: vi.fn().mockResolvedValue([makeEvent(), makeEvent({ id: 'e2', code: 'HAM', name: 'Hamlet', venue: 'Old Town Theatre' })]) }))
   const user = userEvent.setup()

@@ -26,4 +26,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
 
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn --factory app.main:create_app --host 0.0.0.0 --port 8000 --workers 2"]
+# Migrations run on start unless RUN_MIGRATIONS=0: with several replicas, only one of them migrates.
+CMD ["sh", "-c", "if [ \"${RUN_MIGRATIONS:-1}\" != 0 ]; then alembic upgrade head; fi && exec uvicorn --factory app.main:create_app --host 0.0.0.0 --port 8000 --workers 2"]

@@ -109,8 +109,8 @@ hellointerview Ticketmaster breakdown, adapted to the kata (see "Design" below).
   start) → smoke-test `/api/health`. AWS access through a GitHub OIDC role created by OpenTofu, no
   stored keys.
 - **Shape:** one EC2 c7i-flex.large (free-tier eligible) running `deploy/docker-compose.prod.yml`:
-  Caddy (HTTPS with Let's Encrypt, serves the SPA, proxies `/api/*`), FastAPI, Postgres, Redis,
-  Elasticsearch. Same origin, so no CORS.
+  Caddy (HTTPS with Let's Encrypt, serves the SPA, load-balances `/api/*` across two FastAPI replicas
+  `api-1`/`api-2` with health checks; only `api-1` runs migrations), Postgres, Redis, Elasticsearch. Same origin, so no CORS.
 - **Why not CloudFront:** AWS blocks CloudFront until the account is verified (support case still
   open at the deadline), so the user chose Caddy. Trade-off: no CDN, ports 80/443 open to the internet.
 - Secrets in SSM Parameter Store, not in the repo. Security group allows only 80/443; SSH via SSM
