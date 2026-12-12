@@ -8,6 +8,11 @@ variable "github_repo" {
   type = string
 }
 
+variable "github_repo_ids" {
+  description = "owner@<id>/repo@<id>: newer repositories put these immutable IDs in the OIDC subject."
+  type        = string
+}
+
 variable "ecr_repository_arns" {
   type = list(string)
 }
@@ -17,7 +22,7 @@ variable "instance_arn" {
 }
 
 locals {
-  trusted_subject = "repo:${var.github_repo}:ref:refs/heads/main"
+  trusted_subjects = [for repo in [var.github_repo, var.github_repo_ids] : "repo:${repo}:ref:refs/heads/main"]
 }
 
 data "aws_region" "current" {}
@@ -44,7 +49,7 @@ data "aws_iam_policy_document" "trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.trusted_subject]
+      values   = local.trusted_subjects
     }
   }
 }
@@ -94,6 +99,6 @@ output "role_arn" {
   value = aws_iam_role.deploy.arn
 }
 
-output "trusted_subject" {
-  value = local.trusted_subject
+output "trusted_subjects" {
+  value = local.trusted_subjects
 }

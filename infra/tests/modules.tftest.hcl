@@ -91,13 +91,14 @@ run "ci_role_trusts_only_the_main_branch" {
   variables {
     name                = "tickets"
     github_repo         = "owner/repo"
+    github_repo_ids     = "owner@1/repo@2"
     ecr_repository_arns = ["arn:aws:ecr:ap-south-1:123456789012:repository/tickets-api"]
     instance_arn        = "arn:aws:ec2:ap-south-1:123456789012:instance/i-123"
   }
 
   assert {
-    condition     = output.trusted_subject == "repo:owner/repo:ref:refs/heads/main"
-    error_message = "only pushes to main may assume the deploy role"
+    condition     = output.trusted_subjects == ["repo:owner/repo:ref:refs/heads/main", "repo:owner@1/repo@2:ref:refs/heads/main"]
+    error_message = "only main may assume the deploy role, by name or by GitHub's immutable owner@id/repo@id subject"
   }
   assert {
     condition     = aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com" && aws_iam_openid_connect_provider.github.client_id_list == toset(["sts.amazonaws.com"])

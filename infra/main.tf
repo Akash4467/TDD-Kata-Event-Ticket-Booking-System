@@ -17,6 +17,7 @@ module "ci" {
   source              = "./modules/ci"
   name                = var.name
   github_repo         = var.github_repo
+  github_repo_ids     = var.github_repo_ids
   ecr_repository_arns = [module.backend.ecr_repository_arn, module.backend.web_repository_arn]
   instance_arn        = module.backend.instance_arn
 }

@@ -17,6 +17,11 @@ variable "github_repo" {
   type        = string
 }
 
+variable "github_repo_ids" {
+  description = "The same repository as owner@<id>/repo@<id>; see `gh api repos/OWNER/REPO/actions/oidc/customization/sub`."
+  type        = string
+}
+
 variable "instance_type" {
   description = "Runs the API, Postgres, Redis and Elasticsearch together, so it needs about 4 GB of RAM."
   type        = string
