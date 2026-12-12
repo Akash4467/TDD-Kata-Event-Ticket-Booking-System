@@ -12,7 +12,7 @@ DEMO_ADMIN_PASSWORD below); safe to run again (existing codes and the admin are 
 
 import argparse
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from getpass import getpass
 
@@ -76,8 +76,9 @@ def _reindex(_args: argparse.Namespace) -> int:
 def _seed_demo(_args: argparse.Namespace) -> int:
     container = Container(Settings())
     created = 0
-    # A fixed evening time, so the demo events look like real listings.
-    today = datetime.now(UTC).replace(hour=18, minute=30, second=0, microsecond=0)
+    # 6:30 pm India time (a fixed offset: the slim image has no tz database), like real listings.
+    india = timezone(timedelta(hours=5, minutes=30))
+    today = datetime.now(india).replace(hour=18, minute=30, second=0, microsecond=0)
     try:
         events = container.event_service()
         for code, name, venue, category, days, price, seats in _DEMO_EVENTS:

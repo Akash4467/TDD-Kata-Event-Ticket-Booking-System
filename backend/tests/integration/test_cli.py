@@ -99,3 +99,13 @@ def test_seed_demo_twice_keeps_one_demo_admin(container, capsys):
 
     assert main(["seed-demo"]) == 0
     assert "Demo admin: admin@example.com (already existed)" in capsys.readouterr().out
+
+
+def test_seed_demo_events_start_at_half_past_six_in_the_evening_india_time(container):
+    from datetime import timezone
+
+    main(["seed-demo"])
+
+    india = timezone(timedelta(hours=5, minutes=30))
+    local_times = {summary.event.starts_at.astimezone(india).strftime("%H:%M") for summary in container.event_service().list_upcoming()}
+    assert local_times == {"18:30"}
