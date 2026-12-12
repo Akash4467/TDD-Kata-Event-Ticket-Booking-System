@@ -1,0 +1,2 @@
+# Copy to backend.hcl (git-ignored) and use the bucket name `infra/bootstrap` printed.
+bucket = "tickets-tofu-state-<ACCOUNT_ID>-ap-south-1"
