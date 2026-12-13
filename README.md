@@ -46,7 +46,9 @@ flowchart LR
     RD[("Redis<br/>seat locks, 5-minute TTL")]
     ES[("Elasticsearch<br/>events index")]
 
-    SPA -- "HTTPS, JSON + Bearer JWT" --> MW
+    CADDY["Caddy<br/>HTTPS, load balancer"]
+    SPA -- "HTTPS, JSON + Bearer JWT" --> CADDY
+    CADDY -- "/api/* round robin<br/>to api-1, api-2" --> MW
     AUTH --> PG
     EVT --> PG
     EVT -- "index / delete after commit" --> ES
@@ -64,6 +66,49 @@ flowchart LR
   read live from Postgres, so "sold out" is never stale.
 
 The full HLD, UML class diagrams and database schema are in [docs/DESIGN.md](docs/DESIGN.md).
+
+### AWS architecture
+
+Everything runs on one EC2 host in `ap-south-1` (Mumbai), built by OpenTofu and deployed by GitHub
+Actions. Caddy is the only thing exposed to the internet: it terminates HTTPS, serves the React app and
+load-balances the API across two replicas.
+
+```mermaid
+flowchart LR
+    User["Browser"] -- "HTTPS :443<br/>35-154-17-18.sslip.io" --> EIP["Elastic IP"]
+
+    subgraph AWS["AWS ap-south-1"]
+        subgraph VPC["VPC, public subnet, security group: 80/443 only, no SSH"]
+            subgraph EC2["EC2 c7i-flex.large, docker compose"]
+                CADDY["Caddy<br/>Let's Encrypt HTTPS,<br/>React SPA files,<br/>load balancer"]
+                API1["api-1: FastAPI<br/>(runs migrations)"]
+                API2["api-2: FastAPI"]
+                PG[("PostgreSQL")]
+                RD[("Redis<br/>seat locks")]
+                ES[("Elasticsearch")]
+                CADDY -- "/api/* round robin,<br/>health checks" --> API1 & API2
+                API1 & API2 --> PG & RD & ES
+            end
+        end
+        ECR[("ECR<br/>tickets-api, tickets-web images")]
+        SSM["SSM Parameter Store<br/>JWT secret, DB password"]
+        RUN["SSM Run Command"]
+        S3[("S3<br/>OpenTofu state + lockfile")]
+    end
+
+    EIP --> CADDY
+    GH["GitHub Actions<br/>CI then Deploy"] -- "OIDC role,<br/>no stored keys" --> ECR & RUN
+    RUN -- "deploy.sh: compose pull + up" --> EC2
+    ECR -. "pull images" .-> EC2
+    SSM -. "secrets at deploy" .-> EC2
+    TOFU["OpenTofu (infra/)"] -. "creates and tracks" .-> S3
+```
+
+- **Caddy** replaces a cloud load balancer and CDN on this single host: one HTTPS origin for the app and
+  the API (no CORS), automatic certificates, and health-checked round robin across `api-1` and `api-2`.
+- **No open admin ports:** there is no SSH; the host is reached only through SSM.
+- **No keys in GitHub:** the deploy workflow assumes an AWS role through OIDC, trusted only for `main`.
+- See [Deployment](#deployment) for the steps, why Caddy rather than CloudFront, and the scaling path.
 
 ### Seat lock: booking and confirmation
 
