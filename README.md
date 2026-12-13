@@ -185,6 +185,59 @@ stateDiagram-v2
 Booking states. A seat follows the same path: `available` → `pending` (held) → `booked` (paid), and
 back to `available` when a hold is declined, expires or a booking is cancelled.
 
+## Project structure
+
+```
+backend/
+  app/
+    domain/        # entities and rules (Booking, Event, Seat, User, TicketCount): no database or web code
+    ports/         # interfaces the services depend on: repositories, seat lock, search index, payment, clock
+    services/      # use cases: AuthService, EventService, SearchService, BookingService, HoldReleaser
+    adapters/      # implementations of the ports: db (SQLAlchemy), redis (seat lock), search (Elasticsearch),
+                   #   security (JWT, bcrypt), payments (demo gateway), system clock
+    api/           # FastAPI routers, request/response schemas, auth dependencies, error mapping
+    container.py   # composition root: builds the adapters and injects them into the services
+    cli.py         # create-admin, seed-demo, reindex
+  migrations/      # Alembic
+  tests/
+    unit/          # domain and services with in-memory fakes
+    integration/   # adapters against real Postgres, Redis, Elasticsearch; concurrency test
+    api/           # every endpoint end to end
+frontend/
+  src/
+    api/           # typed API clients (auth, events, bookings) over one HttpClient
+    auth/          # session and route guards
+    pages/         # login, register
+    events/        # events dashboard, search and filters
+    bookings/      # event page, seat map, hold countdown, payment, My Bookings
+    admin/         # admin console: dashboard, events, forms
+    ui/            # shared components
+  Caddyfile, Dockerfile   # production web image: HTTPS, SPA, API load balancer
+infra/             # OpenTofu: bootstrap (state bucket), modules (network, backend, ci), tests, dev.tfvars
+deploy/            # docker-compose.prod.yml, deploy.sh (runs on EC2), ssm-deploy.sh
+.github/workflows/ # ci.yml, deploy.yml
+docs/              # DESIGN.md (HLD, UML, schema), screenshots
+prompts/           # raw AI chat history
+```
+
+## Design principles
+
+The backend is built test-first, with object-oriented layers and SOLID throughout:
+
+- **Single responsibility:** each class has one job. Routers only translate HTTP, services hold one
+  area of use cases (`BookingService` books, pays and cancels; `HoldReleaser` only frees expired holds),
+  repositories only persist, and domain objects only enforce their own rules.
+- **Open/closed:** a new payment provider, search engine or lock store is a new adapter behind an
+  existing port; the services don't change.
+- **Liskov substitution:** the unit tests swap every adapter for an in-memory fake implementing the
+  same port, and the services behave the same.
+- **Interface segregation:** ports are small and separate (`SeatLock`, `SearchIndex`,
+  `PaymentGateway`, `Clock`, one repository per aggregate), so no class depends on methods it doesn't use.
+- **Dependency inversion:** services depend only on the ports. `container.py` is the one place that
+  creates the real adapters and passes them in through constructors.
+- **Domain separate from persistence and API:** domain models, database records (`adapters/db`) and
+  API schemas (`api/schemas`) are separate classes, mapped at the edges.
+
 ## Tech stack
 
 - **Backend:** Python 3.12, FastAPI, PostgreSQL, Redis, Elasticsearch (managed with `uv`)
@@ -241,7 +294,11 @@ cd ../infra
 tofu init -backend=false && tofu test                      # infrastructure tests (mocked AWS provider)
 ```
 
-GitHub Actions runs all three suites on every push and pull request (`.github/workflows/ci.yml`).
+GitHub Actions runs four CI jobs on every push and pull request (`.github/workflows/ci.yml`):
+backend tests with real Postgres, Redis and Elasticsearch service containers, frontend tests plus a
+type-checked build, infrastructure tests (`tofu fmt`, `validate`, `test`), and a `deploy-config` check
+that the production compose file resolves and the Caddyfile is valid. The deploy workflow runs only
+after all of them pass on `main`.
 
 ## Test report
 
